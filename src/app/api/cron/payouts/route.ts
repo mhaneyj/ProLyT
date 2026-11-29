@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { asService } from "@/lib/db";
 import { stripe, stripeConfigured } from "@/lib/stripe";
+import { estimateProcessingCents } from "@/lib/fees";
 import { settleWeek, type Earning, type Coach } from "@/lib/domain/settlement";
 
 // Weekly payout run (Vercel Cron, Fridays). For each program: pay contractor
@@ -22,6 +23,9 @@ async function settleOrg(o: Org, now: string, budget: Budget) {
     const [{ collected, fee }] = await q<{ collected: number; fee: number }>(
       "select coalesce(sum(amount_cents), 0)::int collected, coalesce(sum(platform_fee_cents), 0)::int fee from payments where org_id = $1 and status = 'paid' and created_at > $2 and created_at <= $3",
       [o.id, o.since, now]);
+    const paid = await q<{ amount_cents: number; processing_fee_cents: number | null }>(
+      "select amount_cents, processing_fee_cents from payments where org_id = $1 and status = 'paid' and created_at > $2 and created_at <= $3", [o.id, o.since, now]);
+    const processing = paid.reduce((s, p) => s + (p.processing_fee_cents ?? estimateProcessingCents(p.amount_cents)), 0);
     const earnings = (await q<{ id: string; coach_id: string; amount_cents: number; status: Earning["status"] }>(
       "select id, coach_id, amount_cents, status from coach_earnings where org_id = $1 and status = 'pending'", [o.id]))
       .map((e) => ({ id: e.id, coachId: e.coach_id, amountCents: e.amount_cents, status: e.status }));
@@ -32,7 +36,7 @@ async function settleOrg(o: Org, now: string, budget: Budget) {
     // The program's unsent balance from earlier weeks (can be negative only in old rows; never after this change).
     const [{ owed }] = await q<{ owed: number }>(
       "select coalesce(sum(program_cents), 0)::int owed from settlements where org_id = $1 and program_transfer_id is null", [o.id]);
-    const plan = settleWeek({ collectedCents: collected, feeBps: o.platform_fee_bps, feeCents: fee, earnings, coaches, carryCents: owed });
+    const plan = settleWeek({ collectedCents: collected, feeBps: o.platform_fee_bps, feeCents: fee, processingCents: processing, earnings, coaches, carryCents: owed });
 
     // Not enough available money yet (typically the first week after launch, while the first payments clear):
     // skip this program entirely. Nothing is recorded, so the next run covers the whole period.
@@ -63,9 +67,9 @@ async function settleOrg(o: Org, now: string, budget: Budget) {
         console.error("[payouts] program transfer failed, will retry next run:", o.id, e instanceof Error ? e.message : e);
       }
     }
-    await q(`insert into settlements (org_id, period_start, period_end, collected_cents, platform_fee_cents, coach_cents, program_cents, program_transfer_id)
-             values ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [o.id, o.since, now, collected, plan.platformFeeCents, plan.coachTransfers.reduce((s, t) => s + t.amountCents, 0), plan.programCents, programTransfer]);
+    await q(`insert into settlements (org_id, period_start, period_end, collected_cents, platform_fee_cents, processing_fee_cents, coach_cents, program_cents, program_transfer_id)
+             values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [o.id, o.since, now, collected, plan.platformFeeCents, plan.processingCents, plan.coachTransfers.reduce((s, t) => s + t.amountCents, 0), plan.programCents, programTransfer]);
 
     return { org: o.id, ...plan, coachTransfers: plan.coachTransfers.length };
   });

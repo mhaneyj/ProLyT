@@ -82,7 +82,7 @@ Families pay ProLyt each month on the program's behalf. Every Friday the payout 
 1. pays contractor coaches for sessions they checked in (70% of 1-on-1s, flat rate for group sessions; set per program in `orgs`),
 2. holds pay for coaches who haven't finished Stripe setup and shows it on the owner dashboard,
 3. sends employee coaches' sessions to payroll instead,
-4. keeps the licensing fee (`orgs.platform_fee_bps`, 0 for Game-Fit Loomis) and transfers the rest to the program.
+4. keeps ProLyt's platform fee (`PLATFORM_FEE_BPS`, 2% by default) and takes Stripe's card fees out of the program's share (Stripe charges them to ProLyt's account; the actual fee is read from Stripe on each renewal, with a 2.9% + 30¢ estimate if it can't be), then transfers the rest to the program. Stripe Billing's own recurring-payment fee is billed to ProLyt separately and is not passed on, so keep the platform fee above that.
 
 The math lives in `src/lib/domain/settlement.ts` and refuses to run if coach pay would exceed what was collected. Every Stripe transfer uses an idempotency key, so a retried run never pays twice.
 

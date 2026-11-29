@@ -15,7 +15,7 @@ import { setFeePaidBy, setRecruiting, setSports } from "./actions";
 export const metadata = { title: "Program settings" };
 
 type Payouts = { connected: boolean; enabled: boolean; fee_paid_by: "program" | "family"; owed_cents: number;
-  recent: { period_end: string; collected_cents: number; platform_fee_cents: number; coach_cents: number; program_cents: number; sent: boolean }[] };
+  recent: { period_end: string; collected_cents: number; platform_fee_cents: number; processing_fee_cents: number; coach_cents: number; program_cents: number; sent: boolean }[] };
 
 export default async function Settings({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; link?: string; saved?: string }> }) {
   const sp = await searchParams;
@@ -89,7 +89,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           <section id="payouts" className="flex scroll-mt-20 flex-col gap-3">
             <SectionLabel right={d.payouts.enabled ? <Pill tone="good">Payouts on</Pill> : d.payouts.connected ? <Pill tone="warn">Finishing setup</Pill> : <Pill tone="warn">Not set up</Pill>}>Get paid</SectionLabel>
             {sp.saved === "payouts" ? <Notice tone="good">Saved. Stripe may take a few minutes to finish checking your details.</Notice> : null}
-            <p className="text-[13px] text-soft">Families pay through ProLyt. Every Friday we pay your coaches their share, take ProLyt&apos;s {feePercent()} platform fee, and send the rest to your bank through Stripe.</p>
+            <p className="text-[13px] text-soft">Families pay through ProLyt. Every Friday we pay your coaches their share, take ProLyt&apos;s {feePercent()} platform fee and Stripe&apos;s card fees (about 2.9% + 30¢ per payment), and send the rest to your bank through Stripe.</p>
             {!d.payouts.enabled ? (
               <>
                 <a href="/api/stripe/connect?for=program" className="flex min-h-12 items-center justify-center rounded-md bg-gold font-bold text-on-gold">{d.payouts.connected ? "Finish Stripe setup" : "Connect your bank with Stripe"}</a>
@@ -112,7 +112,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                 {d.payouts.recent.map((r) => (
                   <div key={r.period_end} className="flex items-center justify-between border-t border-line py-2 text-[13px]">
                     <span>{new Date(r.period_end).toLocaleDateString("en-US", { timeZone: "America/Los_Angeles", month: "short", day: "numeric" })}
-                      <span className="block text-[11px] text-muted">Collected {money(r.collected_cents)} · coaches {money(r.coach_cents)} · fee {money(r.platform_fee_cents)}</span></span>
+                      <span className="block text-[11px] text-muted">Collected {money(r.collected_cents)} · coaches {money(r.coach_cents)} · ProLyt fee {money(r.platform_fee_cents)} · card fees {money(r.processing_fee_cents ?? 0)}</span></span>
                     <span className={r.sent ? "font-semibold" : "text-gold"}>{money(r.program_cents)}{r.sent ? "" : " · waiting"}</span>
                   </div>
                 ))}

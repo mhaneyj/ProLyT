@@ -5,6 +5,18 @@ import { stripe } from "@/lib/stripe";
 import { feeOfCharged } from "@/lib/fees";
 import { invoiceSubscriptionId } from "@/lib/stripe-events";
 
+/** Stripe's actual card fee on an invoice's charge, or null if it can't be read right now (the payout then uses an estimate). */
+async function processingFee(invoiceId: string): Promise<number | null> {
+  try {
+    const inv = (await stripe().invoices.retrieve(invoiceId, { expand: ["charge.balance_transaction"] })) as unknown as
+      { charge?: { balance_transaction?: { fee?: number } | string | null } | string | null };
+    const bt = typeof inv.charge === "object" && inv.charge ? inv.charge.balance_transaction : null;
+    return bt && typeof bt === "object" && typeof bt.fee === "number" ? bt.fee : null;
+  } catch {
+    return null;
+  }
+}
+
 // Stripe → database. Every handler is safe to run twice (Stripe retries).
 export async function POST(request: NextRequest) {
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
@@ -74,6 +86,8 @@ export async function POST(request: NextRequest) {
         await q(`insert into payments (org_id, membership_id, amount_cents, platform_fee_cents, status, stripe_invoice_id)
                  values ($1, $2, $3, $4, 'paid', $5) on conflict (stripe_invoice_id) do nothing`,
           [ms.org_id, ms.id, inv.amount_paid, feeOfCharged(inv.amount_paid, ms.paid_by), inv.id]);
+        const fee = await processingFee(inv.id!);
+        if (fee !== null) await q("update payments set processing_fee_cents = $2 where stripe_invoice_id = $1 and processing_fee_cents is null", [inv.id, fee]);
         break;
       }
       case "invoice.payment_failed": {

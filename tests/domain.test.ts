@@ -7,6 +7,31 @@ import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
 import { DEMO_SEED_SQL } from "../src/lib/demo-seed";
 
+describe("weekly settlement: Stripe card fees", () => {
+  it("passes Stripe's card fee on to the program so ProLyt never loses money on a payment", async () => {
+    const { estimateProcessingCents, feeOfCharged } = await import("../src/lib/fees");
+    const charged = 20000; // a $200 membership, program covers the 2% fee
+    const processing = estimateProcessingCents(charged);
+    expect(processing).toBe(610);
+    const s = settleWeek({ collectedCents: charged, feeBps: 0, feeCents: feeOfCharged(charged, "program", 200), processingCents: processing, coaches: [], earnings: [] });
+    expect(s.platformFeeCents).toBe(400);
+    expect(s.programPayoutCents).toBe(20000 - 400 - 610);
+    // what ProLyt keeps after paying Stripe: its fee, never negative
+    expect(charged - processing - s.programPayoutCents).toBe(400);
+  });
+  it("takes card fees out before paying coaches, and from carried money too", () => {
+    const s = settleWeek({ collectedCents: 1000, feeBps: 0, processingCents: 330, carryCents: 0,
+      coaches: [{ id: "lem", stripeAccountId: "acct_lem", payoutsEnabled: true }],
+      earnings: [{ id: "1", coachId: "lem", amountCents: 700, status: "pending" }] });
+    expect(s.coachTransfers).toEqual([]); // 1000 - 330 = 670 < 700, so the coach waits
+    expect(s.programPayoutCents).toBe(670);
+  });
+  it("estimates nothing for a zero charge", async () => {
+    const { estimateProcessingCents } = await import("../src/lib/fees");
+    expect(estimateProcessingCents(0)).toBe(0);
+  });
+});
+
 describe("weekly settlement", () => {
   const coaches = [
     { id: "lem", stripeAccountId: "acct_lem", payoutsEnabled: true },

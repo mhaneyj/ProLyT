@@ -13,3 +13,9 @@ export function priceWithFee(baseCents: number, paidBy: "program" | "family", bp
 export function feeOfCharged(chargedCents: number, paidBy: "program" | "family", bps = PLATFORM_FEE_BPS) {
   return paidBy === "family" ? Math.round((chargedCents * bps) / (10000 + bps)) : Math.round((chargedCents * bps) / 10000);
 }
+
+/**
+ * Stripe's card fee on a charge: 2.9% + 30 cents for US cards. Used only when Stripe's actual fee wasn't recorded
+ * on the payment. It is charged to ProLyt's account, so the weekly settlement passes it on to the program.
+ */
+export const estimateProcessingCents = (chargedCents: number) => (chargedCents > 0 ? Math.round(chargedCents * 0.029) + 30 : 0);

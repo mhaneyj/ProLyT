@@ -9,6 +9,7 @@ export type Settlement = {
   coachTransfers: { coachId: string; destination: string; amountCents: number; earningIds: string[] }[];
   held: { coachId: string; amountCents: number; reason: string }[];
   platformFeeCents: number;
+  processingCents: number;    // Stripe's card fees on this period's payments, passed on to the program
   programCents: number;      // this period's change to the program's balance; negative when coaches are paid from earlier weeks' money
   programPayoutCents: number; // what to send the program now: the whole balance, never below zero
 };
@@ -17,6 +18,7 @@ export function settleWeek(input: {
   collectedCents: number;    // family payments received this period
   feeBps: number;            // licensing fee in basis points (used when feeCents isn't given)
   feeCents?: number;         // ProLyt's fee as recorded on each payment this period
+  processingCents?: number;  // Stripe's card fees on this period's payments (charged to ProLyt, so taken from the program)
   earnings: Earning[];
   coaches: Coach[];
   carryCents?: number;       // the program's unsent balance from earlier weeks
@@ -32,7 +34,8 @@ export function settleWeek(input: {
   // a coach whose pay doesn't fit yet waits as pending and is paid when the next payments arrive.
   const platformFeeCents = input.feeCents ?? Math.round((input.collectedCents * input.feeBps) / 10000);
   const carry = input.carryCents ?? 0;
-  let available = input.collectedCents - platformFeeCents + carry;
+  const processingCents = input.processingCents ?? 0;
+  let available = input.collectedCents - platformFeeCents - processingCents + carry;
 
   const coachTransfers: Settlement["coachTransfers"] = [];
   const held: Settlement["held"] = [];
@@ -53,6 +56,6 @@ export function settleWeek(input: {
   }
 
   const coachTotal = coachTransfers.reduce((s, t) => s + t.amountCents, 0);
-  const programCents = input.collectedCents - platformFeeCents - coachTotal;
-  return { coachTransfers, held, platformFeeCents, programCents, programPayoutCents: Math.max(0, programCents + carry) };
+  const programCents = input.collectedCents - platformFeeCents - processingCents - coachTotal;
+  return { coachTransfers, held, platformFeeCents, processingCents, programCents, programPayoutCents: Math.max(0, programCents + carry) };
 }

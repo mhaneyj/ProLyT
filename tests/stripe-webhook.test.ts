@@ -10,7 +10,8 @@ vi.mock("../src/lib/db", () => ({
     fn(async (sql, p) => (await db.query(sql, p as unknown[])).rows),
 }));
 // Signature checking is Stripe's code; these tests are about what we do with a verified event.
-vi.mock("../src/lib/stripe", () => ({ stripe: () => ({ webhooks: { constructEvent: (body: string) => JSON.parse(body) } }) }));
+let feeFor: (id: string) => Promise<unknown> = async () => ({ charge: { balance_transaction: { fee: 465 } } });
+vi.mock("../src/lib/stripe", () => ({ stripe: () => ({ webhooks: { constructEvent: (body: string) => JSON.parse(body) }, invoices: { retrieve: (id: string) => feeFor(id) } }) }));
 
 const ORG = "00000000-0000-0000-0000-0000000000a1";
 let plan: string, ms: string;
@@ -23,6 +24,7 @@ const send = async (event: unknown) => {
 };
 const state = async () => (await db.query<{ status: string }>("select status from memberships where id=$1", [ms])).rows[0].status;
 const payments = async () => (await db.query<{ amount_cents: number; platform_fee_cents: number; status: string }>("select amount_cents, platform_fee_cents, status from payments where membership_id=$1", [ms])).rows;
+const feeOf = async (inv: string) => (await db.query<{ f: number | null }>("select processing_fee_cents f from payments where stripe_invoice_id=$1", [inv])).rows[0].f;
 
 beforeAll(async () => {
   db = await makeDb();
@@ -44,6 +46,14 @@ describe("stripe webhook: membership lifecycle", () => {
   it("records a payment from an invoice in the newer API shape (invoice.parent.subscription_details)", async () => {
     await send({ id: "evt_3", type: "invoice.paid", data: { object: { id: "in_new", parent: { type: "subscription_details", subscription_details: { subscription: "sub_1" } }, amount_paid: 15000, lines: { data: [{ period: { end: 1802600000 } }] } } } });
     expect((await payments()).length).toBe(2);
+  });
+  it("keeps Stripe's actual card fee for the payout; if it can't be read, leaves it empty so the payout estimates", async () => {
+    expect(await feeOf("in_old")).toBe(465);
+    feeFor = async () => { throw new Error("stripe down"); };
+    await send({ id: "evt_8", type: "invoice.paid", data: { object: { id: "in_nofee", subscription: "sub_1", amount_paid: 15000, lines: { data: [] } } } });
+    expect(await feeOf("in_nofee")).toBeNull();
+    feeFor = async () => ({ charge: { balance_transaction: { fee: 465 } } });
+    await db.query("delete from payments where stripe_invoice_id='in_nofee'");
   });
   it("a retried event never double counts", async () => {
     await send({ id: "evt_3", type: "invoice.paid", data: { object: { id: "in_new", parent: { subscription_details: { subscription: "sub_1" } }, amount_paid: 15000, lines: { data: [] } } } });
