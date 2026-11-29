@@ -227,6 +227,34 @@ export async function saveRegistrationFee(form: FormData) {
   back({ ok: cents ? "Registration fee saved. New paid registrations will be charged it once, with the first payment." : "Registration fee turned off." });
 }
 
+export async function saveLocation(form: FormData) {
+  const me = await requireRole("owner");
+  const id = String(form.get("id") ?? "");
+  const days = form.getAll("days").map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6);
+  try {
+    await asUser(me.id, (q) => q("select save_program_location($1, $2, $3, $4, $5, $6, $7)",
+      [me.orgId, /^[0-9a-f-]{36}$/.test(id) ? id : null, String(form.get("name") ?? ""), String(form.get("kind") ?? "field"), String(form.get("address") ?? ""), days, String(form.get("notes") ?? "")]));
+  } catch (e) {
+    back({ error: dbMessage(e) });
+  }
+  revalidatePath("/owner/settings");
+  revalidatePath("/schedule");
+  back({ ok: "Location saved." });
+}
+
+export async function removeLocation(form: FormData) {
+  const me = await requireRole("owner");
+  const id = String(form.get("id") ?? "");
+  try {
+    if (/^[0-9a-f-]{36}$/.test(id)) await asUser(me.id, (q) => q("select remove_program_location($1, $2)", [me.orgId, id]));
+  } catch (e) {
+    back({ error: dbMessage(e) });
+  }
+  revalidatePath("/owner/settings");
+  revalidatePath("/schedule");
+  back({ ok: "Location removed." });
+}
+
 export async function archiveTeam(form: FormData) {
   const me = await requirePerm("roster.manage");
   await asUser(me.id, (q) => q("update teams set active = false where id = $1 and org_id = $2", [String(form.get("team")), me.orgId]));

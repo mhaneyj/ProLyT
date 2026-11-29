@@ -1,16 +1,18 @@
 "use client";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
+import { daysLabel, type Location } from "@/lib/domain/locations";
 import { createSession, type NewSessionState } from "./actions";
 
 const input = "min-h-12 w-full rounded-md border border-[#333] bg-[#111] px-3 text-cream";
 const label = "mb-1.5 block text-sm text-soft";
 const LENGTHS = [[30, "30 min"], [45, "45 min"], [60, "1 hr"], [75, "1 hr 15"], [90, "1 hr 30"], [120, "2 hrs"], [180, "3 hrs"], [240, "4 hrs"]] as const;
 
-export function NewSessionForm({ programs, coaches, me, isOwner, today }: {
-  programs: { v: string; label: string }[]; coaches: { id: string; name: string }[]; me: string; isOwner: boolean; today: string;
+export function NewSessionForm({ programs, coaches, me, isOwner, today, places = [] }: {
+  places?: Location[]; programs: { v: string; label: string }[]; coaches: { id: string; name: string }[]; me: string; isOwner: boolean; today: string;
 }) {
   const [state, action, pending] = useActionState<NewSessionState, FormData>(createSession, {});
   const v = state.values ?? {};
+  const [loc, setLoc] = useState(v.location ?? "");
   return (
     <form action={action} className="flex flex-col gap-4" noValidate>
       <div>
@@ -36,7 +38,20 @@ export function NewSessionForm({ programs, coaches, me, isOwner, today }: {
         </div>
         <div><label htmlFor="capacity" className={label}>Spots (optional)</label><input id="capacity" name="capacity" inputMode="numeric" defaultValue={v.capacity} placeholder="No limit" className={input} /></div>
       </div>
-      <div><label htmlFor="location" className={label}>Location</label><input id="location" name="location" defaultValue={v.location} placeholder="Del Oro HS, field 2" className={input} /></div>
+      <div>
+        <label htmlFor="location" className={label}>Location</label>
+        <input id="location" name="location" value={loc} onChange={(e) => setLoc(e.target.value)} placeholder="Del Oro HS, field 2" className={input} />
+        {places.length ? (
+          <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Training locations">
+            {places.map((p) => (
+              <button key={p.id} type="button" onClick={() => setLoc(p.name)} aria-pressed={loc === p.name}
+                className={`min-h-11 rounded-full border px-3.5 text-[13px] font-semibold ${loc === p.name ? "border-gold text-gold" : "border-line text-soft"}`}>
+                {p.name}{p.weekdays.length ? ` · ${daysLabel(p.weekdays)}` : ""}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
       {isOwner ? (
         <div>
           <label htmlFor="coach" className={label}>Coach</label>

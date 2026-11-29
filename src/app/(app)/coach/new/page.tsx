@@ -6,6 +6,7 @@ import { TZ } from "@/lib/domain/format";
 import { Title } from "@/components/ui";
 import { programOptions } from "@/lib/domain/programs";
 import { NewSessionForm } from "./form";
+import type { Location } from "@/lib/domain/locations";
 
 export const metadata = { title: "New session" };
 
@@ -19,12 +20,13 @@ export default async function NewSession() {
       from org_members m join profiles p on p.id = m.user_id
       where m.org_id = $1 and m.role in ('coach', 'owner') order by m.user_id`, [me.orgId]),
   );
+  const places = await asUser(me.id, (q) => q<Location>("select id, name, kind, address, weekdays::int[] weekdays, notes from program_locations where org_id = $1 and active order by sort, name", [me.orgId]));
   const today = new Date().toLocaleDateString("en-CA", { timeZone: TZ });
   return (
     <>
       <Link href="/coach" className="inline-flex min-h-11 items-center text-sm font-semibold">← Today</Link>
       <Title sub="Families in your program see it on their schedule right away.">New session</Title>
-      <NewSessionForm programs={programOptions} coaches={coaches.sort((a, b) => a.name.localeCompare(b.name))} me={me.id} isOwner={isOwner} today={today} />
+      <NewSessionForm programs={programOptions} coaches={coaches.sort((a, b) => a.name.localeCompare(b.name))} me={me.id} isOwner={isOwner} today={today} places={places} />
     </>
   );
 }

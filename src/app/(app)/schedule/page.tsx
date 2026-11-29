@@ -4,6 +4,7 @@ import { TZ, money, time } from "@/lib/domain/format";
 import { Card, Empty, Notice, Pill, Title } from "@/components/ui";
 import { book, cancel, joinWaitlist, leaveWaitlist, bookWithCredit } from "./actions";
 import { stripeConfigured } from "@/lib/stripe";
+import { daysLabel, mapsLink, KIND_LABEL, type Location } from "@/lib/domain/locations";
 
 export const metadata = { title: "Schedule" };
 
@@ -19,7 +20,7 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
   const me = await requireMe();
   const payOnline = stripeConfigured && me.features.payments;
   const isFamily = me.roles.includes("guardian") && !me.roles.includes("coach") && !me.roles.includes("owner");
-  const { sessions, kids, usage, paidExtras, wl, credits, packs } = await asUser(me.id, async (q) => {
+  const { sessions, kids, usage, paidExtras, wl, credits, packs, places } = await asUser(me.id, async (q) => {
     const sessions = await q<S>(`
       select s.id, s.org_id, s.title, s.starts_at, s.ends_at, s.location, p.full_name coach, s.price_cents, coalesce(spots_left_held(s.id), spots_left(s.id)) spots,
         s.kind::text kind, week_start(s.starts_at)::text week,
@@ -39,7 +40,8 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
     const credits = isFamily ? await q<{ org_id: string; name: string; remaining: number; cap_cents: number | null }>("select org_id, name, remaining, cap_cents from my_packs()") : [];
     const packs = isFamily && payOnline ? await q<{ id: string; org_id: string; name: string; sessions: number; price_cents: number; cap_cents: number | null; valid_days: number }>(
       "select id, org_id, name, sessions, price_cents, cap_cents, valid_days from session_packs where active order by price_cents") : [];
-    return { sessions, kids, usage, paidExtras, wl, credits, packs };
+    const places = await q<Location & { org_id: string }>("select org_id, id, name, kind, address, weekdays::int[] weekdays, notes from program_locations where active order by org_id, sort, name");
+    return { sessions, kids, usage, paidExtras, wl, credits, packs, places };
   });
   const creditFor = (org: string, price: number) => credits.find((c) => c.org_id === org && (c.cap_cents === null || price <= c.cap_cents));
   const use = (athlete: string, org: string, week: string) => usage.find((u) => u.athlete_id === athlete && u.org_id === org && u.week === week);
@@ -56,6 +58,20 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
     <>
       <Title sub={isFamily ? (me.features.booking ? "Tap Book to save a spot. Next 3 weeks." : "Next 3 weeks. Your coach books sessions for you.") : "All sessions, next 3 weeks."}>Schedule</Title>
       {justPaid ? <Notice tone="good">Paid. The booking shows here as soon as the payment clears (a few seconds).</Notice> : null}
+      {places.length ? (
+        <Card>
+          <h2 className="font-cond text-[15px] font-extrabold uppercase tracking-[2px] text-soft">Where we train</h2>
+          <ul className="mt-2 flex flex-col">
+            {places.map((l) => (
+              <li key={l.id} className="flex flex-col gap-0.5 border-b border-line py-2.5 last:border-0">
+                <span className="text-sm font-semibold">{l.name} <span className="font-normal text-muted">· {KIND_LABEL[l.kind]}{l.weekdays.length ? ` · ${daysLabel(l.weekdays)}` : ""}</span></span>
+                <a href={mapsLink(l)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center text-[13px] text-gold underline">{l.address ?? "Open in Maps"}</a>
+                {l.notes ? <span className="text-[12px] text-muted">{l.notes}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {sp_pack ? <Notice tone="good">Pack bought. Your credits show up here as soon as the payment clears (a few seconds).</Notice> : null}
       {credits.length ? <Notice tone="good">{credits.map((c) => `${c.remaining} credit${c.remaining === 1 ? "" : "s"} left in ${c.name}`).join(" · ")}</Notice> : null}

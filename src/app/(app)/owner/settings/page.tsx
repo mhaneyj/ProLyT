@@ -3,12 +3,13 @@ import { can, requireRole } from "@/lib/auth";
 import { shortDate } from "@/lib/domain/format";
 import { PermFields } from "@/components/perm-editor";
 import { CopyLink } from "@/app/(app)/athlete/[id]/share-card";
-import { archiveTeam, coachInviteLink, decideApplication, coachPerms, createTeam, removeCoach, saveLateFee, saveRegistrationFee, savePolicy, turnOffInvite } from "./actions";
+import { archiveTeam, coachInviteLink, decideApplication, coachPerms, createTeam, removeCoach, removeLocation, saveLocation, saveLateFee, saveRegistrationFee, savePolicy, turnOffInvite } from "./actions";
 import { asUser } from "@/lib/db";
 import { Card, Notice, Pill, SectionLabel, Title } from "@/components/ui";
 import { BrandingForm, CoachPayForm, InviteForm, SponsorForm } from "./forms";
 import { isProgramAdmin } from "@/lib/perms";
 import { feePercent } from "@/lib/fees";
+import { daysLabel, KIND_LABEL, type Location } from "@/lib/domain/locations";
 import { money } from "@/lib/domain/format";
 import { setFeePaidBy, setRecruiting, setSports } from "./actions";
 
@@ -21,6 +22,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const sp = await searchParams;
   const me = await requireRole("owner");
   const staffOk = can(me, "staff.manage");
+  const locations = await asUser(me.id, (q) => q<Location>("select id, name, kind, address, weekdays::int[] weekdays, notes from program_locations where org_id = $1 and active order by sort, name", [me.orgId]));
   const d = await asUser(me.id, async (q) => {
     const [org] = await q<{ name: string; slug: string; brand_color: string; has_logo: boolean; share: number; grp: number; sports: string[]; sponsor: string | null; recruiting: boolean; ctitle: string | null; ctext: string | null; late: number | null; regfee: number | null }>(
       "select name, slug, brand_color, logo_url is not null has_logo, one_on_one_coach_share_bps share, group_session_rate_cents grp, sports, card_sponsor sponsor, recruiting_enabled recruiting, commitment_title ctitle, commitment_text ctext, late_fee_cents late, registration_fee_cents regfee from orgs where id = $1", [me.orgId]);
@@ -57,6 +59,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           ["#sports", "Sports", can(me, "brand.manage")],
           ["#staff", "Coaches", true],
           ["#teams", "Teams", can(me, "roster.manage")],
+          ["#locations", "Locations", true],
           ["#commitment", "Commitment", true],
           ["#registration-fee", "Reg. fee", can(me, "billing.manage")],
           ["#late-fee", "Late fee", can(me, "billing.manage")],
@@ -304,6 +307,27 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         </Card>
       ) : null}
 
+      <Card id="locations">
+        <SectionLabel>Where we train</SectionLabel>
+        <p className="mb-2 mt-1 text-xs text-muted">Families see these on their schedule, and coaches get them as presets when they post a session. Days are a guide; each session still has its own date and time.</p>
+        <div className="flex flex-col gap-2">
+          {locations.map((l) => (
+            <details key={l.id} className="rounded-xl border border-line">
+              <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-3 text-sm">
+                <span><span className="font-semibold">{l.name}</span> <span className="text-muted">· {KIND_LABEL[l.kind]}{l.weekdays.length ? ` · ${daysLabel(l.weekdays)}` : ""}</span></span>
+                <span className="text-gold">Edit</span>
+              </summary>
+              <LocationForm l={l} />
+              <form action={removeLocation} className="px-3 pb-3"><input type="hidden" name="id" value={l.id} /><button className="min-h-11 text-sm font-semibold text-bad">Remove this location</button></form>
+            </details>
+          ))}
+          <details className="rounded-xl border border-dashed border-line">
+            <summary className="flex min-h-12 cursor-pointer list-none items-center px-3 text-sm font-semibold text-gold">+ Add a location</summary>
+            <LocationForm />
+          </details>
+        </div>
+      </Card>
+
       <Card id="commitment">
         <SectionLabel>Registration commitment</SectionLabel>
         <p className="mb-2 mt-1 text-xs text-muted">Shown to every family at registration. They type I ACCEPT, and we keep the exact text and the date they accepted. Leave it empty to turn it off. Changing it applies to new registrations only.</p>
@@ -343,5 +367,29 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <CoachPayForm shareBps={d.org.share} groupCents={d.org.grp} />
       </Card> : null}
     </>
+  );
+}
+
+const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+function LocationForm({ l }: { l?: Location }) {
+  const field = "min-h-11 w-full rounded-md border border-[#333] bg-[#111] px-3 text-sm text-cream";
+  return (
+    <form action={saveLocation} className="flex flex-col gap-2 px-3 pb-3 pt-1">
+      {l ? <input type="hidden" name="id" value={l.id} /> : null}
+      <div className="grid grid-cols-3 gap-2">
+        <input name="name" required defaultValue={l?.name} placeholder="Sierra College football field" aria-label="Location name" maxLength={80} className={`${field} col-span-2`} />
+        <select name="kind" defaultValue={l?.kind ?? "field"} aria-label="Type" className={field}><option value="field">Field</option><option value="gym">Gym</option><option value="other">Other</option></select>
+      </div>
+      <input name="address" defaultValue={l?.address ?? ""} placeholder="Street address (optional)" aria-label="Address" maxLength={160} className={field} />
+      <fieldset className="flex flex-wrap gap-1.5"><legend className="mb-1 text-xs text-soft">Usual days</legend>
+        {DAY_NAMES.map((d, i) => (
+          <label key={d} className="flex min-h-11 min-w-12 cursor-pointer items-center justify-center rounded-md border border-line px-2 text-sm has-[:checked]:border-gold has-[:checked]:text-gold">
+            <input type="checkbox" name="days" value={i} defaultChecked={l?.weekdays.includes(i)} className="sr-only" />{d}
+          </label>
+        ))}
+      </fieldset>
+      <input name="notes" defaultValue={l?.notes ?? ""} placeholder="Note for families, like where to park (optional)" aria-label="Note" maxLength={200} className={field} />
+      <button className="min-h-11 rounded-md border-2 border-[#3a3a3a] text-sm font-bold hover:border-gold">Save location</button>
+    </form>
   );
 }
