@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { makeDb, as } from "./db";
-// @ts-expect-error plain .mjs script
 import { seedTestAccounts, TEST_PASSWORD } from "../scripts/seed-test-accounts.mjs";
 import { signInWithPassword } from "../src/lib/session";
 
