@@ -13,8 +13,9 @@ async function start(request: NextRequest, athleteId: string | null) {
   if (!stripeConfigured) return NextResponse.redirect(`${base}/family?error=${encodeURIComponent("Online payments aren't switched on yet. Your coach will tell you how to pay.")}`, 303);
 
   const m = await asUser(uid, async (q) => {
-    const [row] = await q<{ membership_id: string; org_id: string; program: string; plan: string; price_cents: number; first_name: string; email: string | null }>(
-      `select ms.id membership_id, p.org_id, o.name program, p.name plan, p.price_cents, a.first_name, pr.email
+    const [row] = await q<{ membership_id: string; org_id: string; program: string; plan: string; price_cents: number; first_name: string; email: string | null; reg: number | null; reg_paid: boolean }>(
+      `select ms.id membership_id, p.org_id, o.name program, p.name plan, p.price_cents, a.first_name, pr.email, o.registration_fee_cents reg,
+         exists (select 1 from memberships m2 join plans p2 on p2.id = m2.plan_id where m2.athlete_id = a.id and p2.org_id = p.org_id and m2.registration_fee_cents > 0) reg_paid
        from memberships ms join athletes a on a.id = ms.athlete_id join plans p on p.id = ms.plan_id
        join orgs o on o.id = p.org_id
        join guardians g on g.athlete_id = a.id and g.user_id = $2
@@ -29,6 +30,9 @@ async function start(request: NextRequest, athleteId: string | null) {
   const [f] = await asUser(uid, (q) => q<{ enabled: boolean; paid_by: "program" | "family" }>("select has_feature(id, 'payments') enabled, fee_paid_by paid_by from orgs where id = $1", [m.org_id]));
   if (!f?.enabled) return NextResponse.redirect(`${base}/family?chosen=1`, 303);
   const { feeCents } = priceWithFee(m.price_cents, f.paid_by);
+  // A one-time registration fee, charged with the first payment and never again for this athlete in this program.
+  const regCents = !m.reg_paid && (m.reg ?? 0) > 0 ? m.reg! : 0;
+  const regFeeCents = regCents && f.paid_by === "family" ? priceWithFee(regCents, "family").feeCents : 0;
   await asService((q) => q("update memberships set fee_paid_by = $2 where id = $1", [m.membership_id, f.paid_by]));
 
   const session = await stripe().checkout.sessions.create({
@@ -42,11 +46,17 @@ async function start(request: NextRequest, athleteId: string | null) {
         recurring: { interval: "month" },
         product_data: { name: `${m.program} · ${m.plan} membership · ${m.first_name}` },
       },
-    }, ...(f.paid_by === "family" && feeCents > 0 ? [{
+    }, ...(regCents ? [{
+      quantity: 1,
+      price_data: { currency: "usd", unit_amount: regCents, product_data: { name: `${m.program} · registration fee · ${m.first_name}` } },
+    }] : []), ...(regFeeCents > 0 ? [{
+      quantity: 1,
+      price_data: { currency: "usd", unit_amount: regFeeCents, product_data: { name: `Service fee on registration (${feePercent()})` } },
+    }] : []), ...(f.paid_by === "family" && feeCents > 0 ? [{
       quantity: 1,
       price_data: { currency: "usd", unit_amount: feeCents, recurring: { interval: "month" as const }, product_data: { name: `Service fee (${feePercent()})` } },
     }] : [])],
-    metadata: { membership_id: m.membership_id, org_id: m.org_id },
+    metadata: { membership_id: m.membership_id, org_id: m.org_id, ...(regCents ? { registration_fee_cents: String(regCents) } : {}) },
     subscription_data: { metadata: { membership_id: m.membership_id, org_id: m.org_id } },
     success_url: `${base}/family?paid=1`,
     cancel_url: `${base}/family`,

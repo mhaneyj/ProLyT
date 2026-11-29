@@ -32,7 +32,7 @@ function under13(birth: string) {
 const PLACEHOLDER: Record<string, string> = { hockey: "C, LW, RW, D, G", football: "OL, WR, QB…" };
 const title = (x: string) => x.replace(/\b\w/g, (c) => c.toUpperCase());
 
-export function RegisterForm({ plans, stripe, sports = ["football"], policy = null, program = "the program", lateFeeCents = 0 }: { plans: Plan[]; stripe: boolean; sports?: string[]; policy?: Policy | null; program?: string; lateFeeCents?: number }) {
+export function RegisterForm({ plans, stripe, sports = ["football"], policy = null, program = "the program", lateFeeCents = 0, regFeeCents = 0 }: { plans: Plan[]; stripe: boolean; sports?: string[]; policy?: Policy | null; program?: string; lateFeeCents?: number; regFeeCents?: number }) {
   const [sport, setSport] = useState(sports[0]);
   const [state, action, pending] = useActionState<RegisterState, FormData>(registerAthlete, {});
   const [birth, setBirth] = useState(state.values?.birth ?? "");
@@ -86,6 +86,7 @@ export function RegisterForm({ plans, stripe, sports = ["football"], policy = nu
             <span className="tabular font-display text-2xl">${p.price_cents / 100}<span className="font-sans text-xs text-muted">/mo</span></span>
           </label>
         ))}
+        {regFeeCents > 0 && plan ? <p className="rounded-lg border border-line p-3 text-sm text-soft">Plus a one-time <span className="font-semibold text-cream">${regFeeCents % 100 ? (regFeeCents / 100).toFixed(2) : regFeeCents / 100} registration fee</span>, added to your first payment. It is not charged again.</p> : null}
       </fieldset>
 
       <fieldset className="flex flex-col gap-3">

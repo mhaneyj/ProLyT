@@ -68,7 +68,9 @@ export async function POST(request: NextRequest) {
         }
         const id = s.metadata?.membership_id;
         if (id && typeof s.subscription === "string") {
-          await q("update memberships set status = 'active', stripe_subscription_id = $2 where id = $1", [id, s.subscription]);
+          const reg = Number(s.metadata?.registration_fee_cents);
+          await q("update memberships set status = 'active', stripe_subscription_id = $2, registration_fee_cents = coalesce($3::int, registration_fee_cents) where id = $1",
+            [id, s.subscription, Number.isInteger(reg) && reg > 0 ? reg : null]);
         }
         break;
       }

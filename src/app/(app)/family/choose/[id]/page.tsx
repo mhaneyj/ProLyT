@@ -12,7 +12,7 @@ import { Notice } from "@/components/ui";
 
 export const metadata = { title: "Training" };
 
-type Plan = { id: string; name: string; price_cents: number; sessions_per_week: number | null; program: string; fee_paid_by: "program" | "family"; description: string | null; includes: string[]; featured: boolean };
+type Plan = { id: string; name: string; price_cents: number; sessions_per_week: number | null; program: string; fee_paid_by: "program" | "family"; description: string | null; includes: string[]; featured: boolean; reg: number };
 
 /** Price per session, using an average month (52 weeks / 12). */
 const perSession = (p: Plan) => (p.sessions_per_week ? Math.round(p.price_cents / (p.sessions_per_week * (52 / 12)) / 100) * 100 : null);
@@ -26,7 +26,8 @@ export default async function Training({ params, searchParams }: { params: Promi
       "select a.first_name from athletes a join guardians g on g.athlete_id = a.id and g.user_id = $2 where a.id = $1", [id, me.id]);
     if (!a) return null;
     const plans = await q<Plan>(`
-      select p.id, p.name, p.price_cents, p.sessions_per_week, o.name program, o.fee_paid_by, p.description, p.includes, p.featured
+      select p.id, p.name, p.price_cents, p.sessions_per_week, o.name program, o.fee_paid_by, p.description, p.includes, p.featured,
+        case when exists (select 1 from memberships m2 join plans p2 on p2.id = m2.plan_id where m2.athlete_id = $1 and p2.org_id = p.org_id and m2.registration_fee_cents > 0) then 0 else coalesce(o.registration_fee_cents, 0) end reg
       from plans p join orgs o on o.id = p.org_id
       join program_athletes pa on pa.org_id = p.org_id and pa.athlete_id = $1 and pa.status = 'active'
       where p.active order by o.name, p.sort, p.price_cents`, [id]);
@@ -43,6 +44,7 @@ export default async function Training({ params, searchParams }: { params: Promi
   const best = rates.length > 1 ? Math.min(...rates) : null;
   const active = cur && cur.status === "active" ? cur.plan_id : null;
   const picked = cur?.plan_id ?? plans.find((p) => p.featured)?.id ?? plans[Math.min(1, plans.length - 1)]?.id; // their plan, else the program's featured one, else the middle
+  const regFee = Math.max(0, ...plans.map((p) => p.reg));
   const familyFee = plans.some((p) => p.fee_paid_by === "family");
   const program = plans[0]?.program ?? "your program";
 
@@ -125,6 +127,7 @@ export default async function Training({ params, searchParams }: { params: Promi
             {pay ? "Continue to payment" : "Choose this plan"}
           </button>
           <p className="text-center text-[12px] text-muted">
+            {regFee > 0 ? `Your first payment also includes a one-time ${money(regFee)} registration fee. ` : ""}
             {pay ? `Secure checkout by Stripe.${familyFee ? ` A ${feePercent()} service fee is added at checkout.` : ""}` : `${program} will tell you how to pay.`}
             {cur && cur.status !== "active" ? " You can switch plans until you pay." : ""}
           </p>

@@ -35,8 +35,9 @@ beforeAll(async () => {
 
 describe("stripe webhook: membership lifecycle", () => {
   it("checkout completion activates the membership", async () => {
-    await send({ id: "evt_1", type: "checkout.session.completed", data: { object: { id: "cs_1", subscription: "sub_1", payment_status: "paid", metadata: { membership_id: ms, org_id: ORG } } } });
+    await send({ id: "evt_1", type: "checkout.session.completed", data: { object: { id: "cs_1", subscription: "sub_1", payment_status: "paid", metadata: { membership_id: ms, org_id: ORG, registration_fee_cents: "5000" } } } });
     expect(await state()).toBe("active");
+    expect((await db.query<{ r: number | null }>("select registration_fee_cents r from memberships where id=$1", [ms])).rows[0].r).toBe(5000);
     expect((await db.query<{ s: string }>("select stripe_subscription_id s from memberships where id=$1", [ms])).rows[0].s).toBe("sub_1");
   });
   it("records a payment from an invoice in the older API shape (invoice.subscription)", async () => {
