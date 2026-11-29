@@ -25,11 +25,12 @@ export default async function Register() {
       </main>
     );
   }
-  const { plans, existing, sports, policy } = await asUser(me.id, async (q) => {
-    const [o] = await q<{ sports: string[]; t: string | null; x: string | null; p: string | null }>(
-      "select sports, commitment_title t, commitment_text x, packet_url p from orgs where id = $1", [brand.id]);
+  const { plans, existing, sports, policy, lateFeeCents } = await asUser(me.id, async (q) => {
+    const [o] = await q<{ sports: string[]; t: string | null; x: string | null; p: string | null; lf: number | null }>(
+      "select sports, commitment_title t, commitment_text x, packet_url p, late_fee_cents lf from orgs where id = $1", [brand.id]);
     return {
     sports: o?.sports ?? ["football"],
+    lateFeeCents: o?.lf ?? 0,
     policy: o?.x ? ({ title: o.t ?? "Program commitment", text: o.x, packet: o.p } satisfies Policy) : null,
     plans: await q<{ id: string; name: string; price_cents: number; sessions_per_week: number | null }>(
       "select id, name, price_cents, sessions_per_week from plans where org_id = $1 and active order by price_cents", [brand.id]),
@@ -58,7 +59,7 @@ export default async function Register() {
         <Card accent>
           <div className="font-semibold">Already on ProLyt?</div>
           <p className="mb-3 mt-1 text-sm text-soft">Bring their profile and verified results with them. {brand.name} only sees it once you connect.</p>
-          <ConnectForm athletes={existing} plans={plans} policy={policy} program={brand.name} />
+          <ConnectForm athletes={existing} plans={plans} policy={policy} program={brand.name} lateFeeCents={lateFeeCents} />
         </Card>
       ) : null}
 
@@ -66,7 +67,7 @@ export default async function Register() {
         <h2 className="font-cond text-[15px] font-extrabold uppercase tracking-[2px] text-soft">{existing.length ? "Or add a new athlete" : "New athlete"}</h2>
         <p className="mt-1 text-sm text-muted">About 3 minutes. Their ProLyt profile belongs to your family and goes with them to any program.</p>
       </div>
-      <RegisterForm plans={plans} sports={sports} policy={policy} program={brand.name} stripe={stripeConfigured && (me?.features.payments ?? true)} />
+      <RegisterForm plans={plans} sports={sports} policy={policy} program={brand.name} lateFeeCents={lateFeeCents} stripe={stripeConfigured && (me?.features.payments ?? true)} />
       <div className="text-center"><PoweredBy /></div>
     </main>
   );

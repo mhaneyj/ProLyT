@@ -1,6 +1,7 @@
 "use client";
 import { PolicyBlock, type Policy } from "./policy";
 import { OptionalConsents } from "./optional-consents";
+import { GuardianContact, LateFeeBox } from "./contact-fee";
 import { useActionState, useState } from "react";
 import Link from "next/link";
 import { registerAthlete, type RegisterState } from "./actions";
@@ -31,7 +32,7 @@ function under13(birth: string) {
 const PLACEHOLDER: Record<string, string> = { hockey: "C, LW, RW, D, G", football: "OL, WR, QB…" };
 const title = (x: string) => x.replace(/\b\w/g, (c) => c.toUpperCase());
 
-export function RegisterForm({ plans, stripe, sports = ["football"], policy = null, program = "the program" }: { plans: Plan[]; stripe: boolean; sports?: string[]; policy?: Policy | null; program?: string }) {
+export function RegisterForm({ plans, stripe, sports = ["football"], policy = null, program = "the program", lateFeeCents = 0 }: { plans: Plan[]; stripe: boolean; sports?: string[]; policy?: Policy | null; program?: string; lateFeeCents?: number }) {
   const [sport, setSport] = useState(sports[0]);
   const [state, action, pending] = useActionState<RegisterState, FormData>(registerAthlete, {});
   const [birth, setBirth] = useState(state.values?.birth ?? "");
@@ -66,8 +67,9 @@ export function RegisterForm({ plans, stripe, sports = ["football"], policy = nu
 
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 font-cond text-[15px] font-extrabold uppercase tracking-[2px] text-soft">2 · Package</legend>
+        <input type="hidden" name="plan" value={plan} />
         <label className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border px-4 ${plan === "" ? "border-2 border-gold bg-gold/5" : "border-line bg-panel"}`}>
-          <input type="radio" name="plan" value="" checked={plan === ""} onChange={() => setPlan("")} className="size-5 accent-[var(--color-gold)]" />
+          <input type="radio" value="" checked={plan === ""} onChange={() => setPlan("")} className="size-5 accent-[var(--color-gold)]" />
           <span className="flex-1">
             <span className="block font-semibold">Free for now</span>
             <span className="block text-xs text-muted">Try the app. Choose a package anytime from your home screen.</span>
@@ -76,7 +78,7 @@ export function RegisterForm({ plans, stripe, sports = ["football"], policy = nu
         </label>
         {plans.map((p) => (
           <label key={p.id} className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border px-4 ${plan === p.id ? "border-2 border-gold bg-gold/5" : "border-line bg-panel"}`}>
-            <input type="radio" name="plan" value={p.id} checked={plan === p.id} onChange={() => setPlan(p.id)} className="size-5 accent-[var(--color-gold)]" />
+            <input type="radio" value={p.id} checked={plan === p.id} onChange={() => setPlan(p.id)} className="size-5 accent-[var(--color-gold)]" />
             <span className="flex-1">
               <span className="block font-semibold">{p.name}</span>
               {p.sessions_per_week ? <span className="block text-xs text-muted">{p.sessions_per_week} session{p.sessions_per_week > 1 ? "s" : ""} a week</span> : null}
@@ -92,6 +94,7 @@ export function RegisterForm({ plans, stripe, sports = ["football"], policy = nu
           <Field id="emergency_name" text="Emergency contact"><input id="emergency_name" name="emergency_name" defaultValue={v.emergency_name} className={input} required /></Field>
           <Field id="emergency_phone" text="Their phone"><input id="emergency_phone" name="emergency_phone" defaultValue={v.emergency_phone} type="tel" autoComplete="tel" className={input} required /></Field>
         </div>
+        <GuardianContact values={v} required />
         <Field id="allergies" text="Allergies (optional)"><input id="allergies" name="allergies" defaultValue={v.allergies} className={input} /></Field>
         <Field id="conditions" text="Medical notes for coaches (optional)" hint="Seen only by you and the program's coaches.">
           <textarea id="conditions" name="conditions" defaultValue={v.conditions} rows={2} className={`${input} py-2`} />
@@ -109,6 +112,7 @@ export function RegisterForm({ plans, stripe, sports = ["football"], policy = nu
           <span>Optional: coaches may photograph and film my athlete for training and program use. Nothing is posted publicly without my approval each time.</span>
         </label>
         <OptionalConsents program={program} id="sms_phone" values={v} />
+        {lateFeeCents > 0 && plan ? <LateFeeBox cents={lateFeeCents} values={v} /> : null}
         {young ? (
           <label className="flex gap-3 rounded-lg border border-gold p-3 text-sm text-soft">
             <input type="checkbox" name="verify" defaultChecked={v.verify === "on"} className="mt-0.5 size-5 flex-none accent-[var(--color-gold)]" />

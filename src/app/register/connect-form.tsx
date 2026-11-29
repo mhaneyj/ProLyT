@@ -1,16 +1,18 @@
 "use client";
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { connectAthlete, type RegisterState } from "./actions";
 import { PolicyBlock, type Policy } from "./policy";
 import { OptionalConsents } from "./optional-consents";
+import { GuardianContact, LateFeeBox } from "./contact-fee";
 
 type Plan = { id: string; name: string; price_cents: number };
 const input = "min-h-12 w-full rounded-md border border-[#333] bg-[#111] px-3 text-cream";
 
-export function ConnectForm({ athletes, plans, policy = null, program = "the program" }: { athletes: { id: string; first_name: string; last_name: string; programs: string | null }[]; plans: Plan[]; policy?: Policy | null; program?: string }) {
+export function ConnectForm({ athletes, plans, policy = null, program = "the program", lateFeeCents = 0 }: { athletes: { id: string; first_name: string; last_name: string; programs: string | null }[]; plans: Plan[]; policy?: Policy | null; program?: string; lateFeeCents?: number }) {
   const [state, action, pending] = useActionState<RegisterState, FormData>(connectAthlete, {});
   const v = state.values ?? {};
+  const [plan, setPlan] = useState(v.plan ?? "");
   return (
     <form action={action} className="flex flex-col gap-3">
       <div>
@@ -23,7 +25,7 @@ export function ConnectForm({ athletes, plans, policy = null, program = "the pro
       </div>
       <div>
         <label htmlFor="c-plan" className="mb-1.5 block text-sm text-soft">Package</label>
-        <select id="c-plan" name="plan" defaultValue={v.plan ?? ""} className={input}>
+        <select id="c-plan" name="plan" defaultValue={v.plan ?? ""} onChange={(e) => setPlan(e.target.value)} className={input}>
           <option value="">Free for now (choose later)</option>
           {plans.map((p) => <option key={p.id} value={p.id}>{p.name} · ${p.price_cents / 100}/mo</option>)}
         </select>
@@ -36,6 +38,11 @@ export function ConnectForm({ athletes, plans, policy = null, program = "the pro
         <input type="checkbox" name="media" defaultChecked={v.media === "on"} className="mt-0.5 size-5 flex-none accent-[var(--color-gold)]" />
         <span>Optional: coaches may photograph and film my athlete for training.</span>
       </label>
+      {lateFeeCents > 0 && plan ? <LateFeeBox cents={lateFeeCents} values={v} id="c-late-fee" /> : null}
+      <details className="rounded-lg border border-line px-3 py-2 text-sm text-soft">
+        <summary className="min-h-8 cursor-pointer font-semibold">Parent phone and address (optional)</summary>
+        <div className="mt-3"><GuardianContact values={v} idp="c-g" /></div>
+      </details>
       <OptionalConsents program={program} id="c-sms-phone" values={v} />
       {policy ? <PolicyBlock policy={policy} id="c-commit" value={v.commit} /> : null}
       <div>

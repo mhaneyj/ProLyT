@@ -32,7 +32,20 @@ const schema = z.object({
   promo: z.string().optional(),
   sms: z.string().optional(),
   sms_phone: z.string().trim().max(30).optional(),
+  guardian_phone: z.string().trim().min(7, "Add a parent or guardian phone number").max(30),
+  street: z.string().trim().max(120).optional(),
+  city: z.string().trim().max(60).optional(),
+  state: z.string().trim().max(30).optional(),
+  zip: z.string().trim().max(12).optional(),
+  late_fee: z.string().optional(),
 });
+
+/** If the program has a late fee and the family picked a paid package, they must tick the box. Checked on the server. */
+async function requireLateFee(q: <T>(sql: string, p?: unknown[]) => Promise<T[]>, orgId: string, plan: string | undefined, ticked: string | undefined) {
+  if (!plan) return;
+  const [o] = await q<{ c: number | null }>("select late_fee_cents c from orgs where id = $1", [orgId]);
+  if ((o?.c ?? 0) > 0 && ticked !== "on") throw new Error("Please agree to the late payment fee to choose a paid package.");
+}
 
 /** If the program has a commitment policy, the family must type I ACCEPT. Checked on the server, not just in the form. */
 async function requireCommitment(q: <T>(sql: string, p?: unknown[]) => Promise<T[]>, orgId: string, typed: string | undefined) {
@@ -78,12 +91,15 @@ async function register(form: FormData): Promise<RegisterState | void> {
       const [org] = await q<{ id: string }>("select id from orgs where slug = $1", [slug]);
       if (!org) throw new Error("Program not found");
       await requireCommitment(q, org.id, d.commit);
+      await requireLateFee(q, org.id, d.plan || undefined, d.late_fee);
       const [r] = await q<{ id: string }>(
         `select register_athlete($1,$2,$3,$4::date,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) id`,
         [org.id, d.first, d.last, d.birth, d.grad_year ?? null, d.position || null, d.school || null, d.plan || null, d.signer,
          d.media === "on", age < 13 && d.verify === "on", d.emergency_name, d.emergency_phone, d.allergies || null, d.conditions || null],
       );
       await q("select accept_program_policy($1, $2, $3)", [r.id, org.id, d.signer]);
+      await q("select set_guardian_contact($1, $2, $3, $4, $5, $6)", [r.id, d.guardian_phone, d.street || null, d.city || null, d.state || null, d.zip || null]);
+      if (d.plan) await q("select accept_late_fee($1, $2, $3)", [r.id, org.id, d.signer]);
       await q("select set_optional_consents($1, $2, null, $3, $4, $5, $6)", [r.id, org.id, d.promo === "on", d.sms === "on", d.sms_phone || null, d.signer]);
       if (d.sport) await q("select set_athlete_sport($1, $2)", [r.id, d.sport]);
       return r.id;
@@ -110,6 +126,12 @@ const connectSchema = z.object({
   promo: z.string().optional(),
   sms: z.string().optional(),
   sms_phone: z.string().trim().max(30).optional(),
+  guardian_phone: z.string().trim().max(30).optional(),
+  street: z.string().trim().max(120).optional(),
+  city: z.string().trim().max(60).optional(),
+  state: z.string().trim().max(30).optional(),
+  zip: z.string().trim().max(12).optional(),
+  late_fee: z.string().optional(),
 });
 
 /** Connects an athlete who already has a ProLyt profile to this program. */
@@ -126,8 +148,16 @@ export async function connectAthlete(prev: RegisterState, form: FormData): Promi
       const [org] = await q<{ id: string }>("select id from orgs where slug = $1", [await currentOrgSlug()]);
       if (!org) throw new Error("Program not found");
       await requireCommitment(q, org.id, d.commit);
+      await requireLateFee(q, org.id, d.plan || undefined, d.late_fee);
       await q("select connect_athlete($1, $2, $3, $4, $5)", [org.id, d.athlete, d.plan || null, d.signer, d.media === "on"]);
       await q("select accept_program_policy($1, $2, $3)", [d.athlete, org.id, d.signer]);
+      if (d.plan) await q("select accept_late_fee($1, $2, $3)", [d.athlete, org.id, d.signer]);
+      // Only touch contact details if the parent typed some; this never wipes what is already saved.
+      if (d.guardian_phone || d.street || d.city || d.zip) {
+        const [cur] = await q<{ p: string | null; s: string | null; c: string | null; st: string | null; z: string | null }>(
+          "select guardian_phone p, guardian_street s, guardian_city c, guardian_state st, guardian_zip z from medical_notes where athlete_id = $1", [d.athlete]);
+        await q("select set_guardian_contact($1, $2, $3, $4, $5, $6)", [d.athlete, d.guardian_phone || cur?.p || null, d.street || cur?.s || null, d.city || cur?.c || null, d.state || cur?.st || null, d.zip || cur?.z || null]);
+      }
       await q("select set_optional_consents($1, $2, null, $3, $4, $5, $6)", [d.athlete, org.id, d.promo === "on", d.sms === "on", d.sms_phone || null, d.signer]);
     });
   } catch (e) {

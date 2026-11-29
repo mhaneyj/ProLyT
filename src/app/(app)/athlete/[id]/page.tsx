@@ -155,6 +155,13 @@ export default async function AthleteProfile({ params, searchParams }: { params:
         </Link>
       ) : null}
 
+      {a.family || me.perms.includes("medical.view") ? (
+        <Link href={`/athlete/${a.id}/contact`} className="flex min-h-12 items-center justify-between rounded-xl border border-line px-4 text-sm hover:border-gold">
+          <span><span className="font-semibold">Contact and emergency info</span> <span className="text-muted">· phone, address, allergies</span></span>
+          <span aria-hidden="true" className="text-gold">→</span>
+        </Link>
+      ) : null}
+
       <section className="flex flex-col gap-2">
         <SectionLabel right={a.family ? <Link href={`/athlete/${a.id}/edit#featured`} className="inline-flex min-h-11 items-center text-sm font-semibold">Pick featured</Link> : null}>Stats</SectionLabel>
         {sp.stat === "added" ? <Notice tone="good">Stat added. It shows as self-reported until a coach records it.</Notice> : null}

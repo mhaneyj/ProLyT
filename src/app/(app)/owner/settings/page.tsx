@@ -3,7 +3,7 @@ import { can, requireRole } from "@/lib/auth";
 import { shortDate } from "@/lib/domain/format";
 import { PermFields } from "@/components/perm-editor";
 import { CopyLink } from "@/app/(app)/athlete/[id]/share-card";
-import { archiveTeam, coachInviteLink, decideApplication, coachPerms, createTeam, removeCoach, savePolicy, turnOffInvite } from "./actions";
+import { archiveTeam, coachInviteLink, decideApplication, coachPerms, createTeam, removeCoach, saveLateFee, savePolicy, turnOffInvite } from "./actions";
 import { asUser } from "@/lib/db";
 import { Card, Notice, Pill, SectionLabel, Title } from "@/components/ui";
 import { BrandingForm, CoachPayForm, InviteForm, SponsorForm } from "./forms";
@@ -22,8 +22,8 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const me = await requireRole("owner");
   const staffOk = can(me, "staff.manage");
   const d = await asUser(me.id, async (q) => {
-    const [org] = await q<{ name: string; slug: string; brand_color: string; has_logo: boolean; share: number; grp: number; sports: string[]; sponsor: string | null; recruiting: boolean; ctitle: string | null; ctext: string | null }>(
-      "select name, slug, brand_color, logo_url is not null has_logo, one_on_one_coach_share_bps share, group_session_rate_cents grp, sports, card_sponsor sponsor, recruiting_enabled recruiting, commitment_title ctitle, commitment_text ctext from orgs where id = $1", [me.orgId]);
+    const [org] = await q<{ name: string; slug: string; brand_color: string; has_logo: boolean; share: number; grp: number; sports: string[]; sponsor: string | null; recruiting: boolean; ctitle: string | null; ctext: string | null; late: number | null }>(
+      "select name, slug, brand_color, logo_url is not null has_logo, one_on_one_coach_share_bps share, group_session_rate_cents grp, sports, card_sponsor sponsor, recruiting_enabled recruiting, commitment_title ctitle, commitment_text ctext, late_fee_cents late from orgs where id = $1", [me.orgId]);
     const staff = await q<{ name: string; email: string | null; pay_type: string | null; payouts_enabled: boolean; coach_verified: boolean }>(`
       select p.full_name name, p.email, m.pay_type, m.payouts_enabled, m.coach_verified
       from org_members m join profiles p on p.id = m.user_id where m.org_id = $1 and m.role = 'coach' order by p.full_name`, [me.orgId]);
@@ -58,6 +58,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           ["#staff", "Coaches", true],
           ["#teams", "Teams", can(me, "roster.manage")],
           ["#commitment", "Commitment", true],
+          ["#late-fee", "Late fee", can(me, "billing.manage")],
           ["#coach-pay", "Coach pay", can(me, "billing.manage")],
         ] as const).filter((x) => x[2]).map(([h, l]) => (
           <a key={h} href={h} className="flex min-h-11 flex-none items-center rounded-full border border-line px-3.5 text-[13px] font-semibold text-soft hover:border-gold hover:text-cream">{l}</a>
@@ -311,6 +312,17 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           <button className="min-h-11 rounded-md border-2 border-[#3a3a3a] text-sm font-bold hover:border-gold">Save commitment</button>
         </form>
       </Card>
+
+      {can(me, "billing.manage") ? <Card id="late-fee">
+        <SectionLabel>Late payment fee</SectionLabel>
+        <p className="mb-2 mt-1 text-xs text-muted">Families who pick a paid package at registration agree to this fee, and we keep a signed record. ProLyt does not charge it for you. You decide when to apply it. Leave empty for no fee.</p>
+        <form action={saveLateFee} className="flex gap-2">
+          <label className="flex min-h-11 flex-1 items-center gap-2 rounded-md border border-[#333] bg-[#111] px-3 text-sm text-cream">$
+            <input name="dollars" inputMode="decimal" defaultValue={d.org.late ? String(d.org.late / 100) : ""} placeholder="25" aria-label="Late fee in dollars" className="w-full bg-transparent outline-none" />
+          </label>
+          <button className="min-h-11 rounded-md border-2 border-[#3a3a3a] px-4 text-sm font-bold hover:border-gold">Save</button>
+        </form>
+      </Card> : null}
 
       {can(me, "billing.manage") ? <Card id="coach-pay">
         <SectionLabel>Coach pay</SectionLabel>

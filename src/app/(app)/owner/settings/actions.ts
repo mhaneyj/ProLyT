@@ -197,6 +197,21 @@ export async function savePolicy(form: FormData) {
   back({ ok: String(form.get("text") ?? "").trim() ? "Commitment saved. New registrations will see it." : "Commitment removed from registration." });
 }
 
+export async function saveLateFee(form: FormData) {
+  const me = await requireRole("owner");
+  const raw = String(form.get("dollars") ?? "").trim().replace(/^\$/, "");
+  if (raw && !/^\d{1,3}(\.\d{1,2})?$/.test(raw)) back({ error: "Enter the late fee in dollars, like 25" });
+  const cents = raw ? Math.round(Number(raw) * 100) : 0;
+  try {
+    await asUser(me.id, (q) => q("select set_late_fee($1, $2)", [me.orgId, cents]));
+  } catch (e) {
+    back({ error: dbMessage(e) });
+  }
+  revalidatePath("/owner/settings");
+  revalidatePath("/register");
+  back({ ok: cents ? "Late fee saved. New registrations with a paid package will agree to it." : "Late fee turned off." });
+}
+
 export async function archiveTeam(form: FormData) {
   const me = await requirePerm("roster.manage");
   await asUser(me.id, (q) => q("update teams set active = false where id = $1 and org_id = $2", [String(form.get("team")), me.orgId]));
