@@ -2,11 +2,12 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { connectAthlete, type RegisterState } from "./actions";
+import { PolicyBlock, type Policy } from "./policy";
 
 type Plan = { id: string; name: string; price_cents: number };
 const input = "min-h-12 w-full rounded-md border border-[#333] bg-[#111] px-3 text-cream";
 
-export function ConnectForm({ athletes, plans }: { athletes: { id: string; first_name: string; last_name: string; programs: string | null }[]; plans: Plan[] }) {
+export function ConnectForm({ athletes, plans, policy = null }: { athletes: { id: string; first_name: string; last_name: string; programs: string | null }[]; plans: Plan[]; policy?: Policy | null }) {
   const [state, action, pending] = useActionState<RegisterState, FormData>(connectAthlete, {});
   const v = state.values ?? {};
   return (
@@ -34,6 +35,7 @@ export function ConnectForm({ athletes, plans }: { athletes: { id: string; first
         <input type="checkbox" name="media" defaultChecked={v.media === "on"} className="mt-0.5 size-5 flex-none accent-[var(--color-gold)]" />
         <span>Optional: coaches may photograph and film my athlete for training.</span>
       </label>
+      {policy ? <PolicyBlock policy={policy} id="c-commit" value={v.commit} /> : null}
       <div>
         <label htmlFor="c-signer" className="mb-1.5 block text-sm text-soft">Type your full name to sign</label>
         <input id="c-signer" name="signer" autoComplete="name" defaultValue={v.signer} className={input} />

@@ -1,4 +1,5 @@
 "use client";
+import { PolicyBlock, type Policy } from "./policy";
 import { useActionState, useState } from "react";
 import Link from "next/link";
 import { registerAthlete, type RegisterState } from "./actions";
@@ -29,7 +30,7 @@ function under13(birth: string) {
 const PLACEHOLDER: Record<string, string> = { hockey: "C, LW, RW, D, G", football: "OL, WR, QB…" };
 const title = (x: string) => x.replace(/\b\w/g, (c) => c.toUpperCase());
 
-export function RegisterForm({ plans, stripe, sports = ["football"] }: { plans: Plan[]; stripe: boolean; sports?: string[] }) {
+export function RegisterForm({ plans, stripe, sports = ["football"], policy = null }: { plans: Plan[]; stripe: boolean; sports?: string[]; policy?: Policy | null }) {
   const [sport, setSport] = useState(sports[0]);
   const [state, action, pending] = useActionState<RegisterState, FormData>(registerAthlete, {});
   const [birth, setBirth] = useState(state.values?.birth ?? "");
@@ -112,6 +113,7 @@ export function RegisterForm({ plans, stripe, sports = ["football"] }: { plans: 
             <span>My athlete is under 13. I confirm I am their parent or legal guardian and consent to the program collecting the information above. My card payment is used to verify this.</span>
           </label>
         ) : null}
+        {policy ? <PolicyBlock policy={policy} id="commit" value={v.commit} /> : null}
         <Field id="signer" text="Type your full name to sign"><input id="signer" name="signer" defaultValue={v.signer} autoComplete="name" className={input} required /></Field>
       </fieldset>
 

@@ -185,6 +185,18 @@ export async function createTeam(form: FormData) {
   back({ ok: `${name} added.` });
 }
 
+export async function savePolicy(form: FormData) {
+  const me = await requireRole("owner");
+  try {
+    await asUser(me.id, (q) => q("select set_program_policy($1, $2, $3)", [me.orgId, String(form.get("title") ?? ""), String(form.get("text") ?? "")]));
+  } catch (e) {
+    back({ error: dbMessage(e) });
+  }
+  revalidatePath("/owner/settings");
+  revalidatePath("/register");
+  back({ ok: String(form.get("text") ?? "").trim() ? "Commitment saved. New registrations will see it." : "Commitment removed from registration." });
+}
+
 export async function archiveTeam(form: FormData) {
   const me = await requirePerm("roster.manage");
   await asUser(me.id, (q) => q("update teams set active = false where id = $1 and org_id = $2", [String(form.get("team")), me.orgId]));
