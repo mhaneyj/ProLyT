@@ -3,6 +3,7 @@ import type Stripe from "stripe";
 import { asService } from "@/lib/db";
 import { stripe } from "@/lib/stripe";
 import { feeOfCharged } from "@/lib/fees";
+import { invoiceSubscriptionId } from "@/lib/stripe-events";
 
 // Stripe → database. Every handler is safe to run twice (Stripe retries).
 export async function POST(request: NextRequest) {
@@ -60,8 +61,8 @@ export async function POST(request: NextRequest) {
         break;
       }
       case "invoice.paid": {
-        const inv = event.data.object as Stripe.Invoice & { subscription?: string | null };
-        const sub = typeof inv.subscription === "string" ? inv.subscription : null;
+        const inv = event.data.object as Stripe.Invoice;
+        const sub = invoiceSubscriptionId(inv);
         if (!sub) break;
         const [ms] = await q<{ id: string; org_id: string; paid_by: "program" | "family" }>(
           `select ms.id, p.org_id, coalesce(ms.fee_paid_by, o.fee_paid_by) paid_by from memberships ms join plans p on p.id = ms.plan_id
@@ -76,11 +77,12 @@ export async function POST(request: NextRequest) {
         break;
       }
       case "invoice.payment_failed": {
-        const inv = event.data.object as Stripe.Invoice & { subscription?: string | null };
-        if (typeof inv.subscription === "string") {
-          await q("update memberships set status = 'past_due' where stripe_subscription_id = $1", [inv.subscription]);
-          await q("update orgs set plan_status = 'past_due' where plan_subscription_id = $1", [inv.subscription]);
-          await q("update family_plans set status = 'past_due', updated_at = now() where subscription_id = $1", [inv.subscription]);
+        const inv = event.data.object as Stripe.Invoice;
+        const sub = invoiceSubscriptionId(inv);
+        if (sub) {
+          await q("update memberships set status = 'past_due' where stripe_subscription_id = $1", [sub]);
+          await q("update orgs set plan_status = 'past_due' where plan_subscription_id = $1", [sub]);
+          await q("update family_plans set status = 'past_due', updated_at = now() where subscription_id = $1", [sub]);
         }
         break;
       }
