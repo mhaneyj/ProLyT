@@ -41,11 +41,19 @@ export async function sendSignInEmail(to: string, link: string, code: string, pr
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** A parent invite ("approve your athlete's profile") or a login invite for a teen athlete. */
-export async function sendAthleteLinkEmail(to: string, link: string, kind: "parent" | "athlete", athleteFirst: string, fromName: string | null) {
+export async function sendAthleteLinkEmail(to: string, link: string, kind: "parent" | "athlete", athleteFirst: string, fromName: string | null,
+  roster?: { program: string; team: string | null }) {
   const key = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM ?? `ProLyt <signin@${ROOT_DOMAIN}>`;
-  const subject = kind === "parent" ? `${athleteFirst} wants you to approve their ProLyt profile` : `${fromName ?? "Your parent"} set up your ProLyt login`;
-  const lead = kind === "parent"
+  const where = roster ? `${roster.program}${roster.team ? ` (${roster.team})` : ""}` : "";
+  const subject = roster
+    ? (kind === "parent" ? `${athleteFirst} is on the ${where} roster. Approve their ProLyt profile` : `You're on the ${where} roster on ProLyt`)
+    : kind === "parent" ? `${athleteFirst} wants you to approve their ProLyt profile` : `${fromName ?? "Your parent"} set up your ProLyt login`;
+  const lead = roster
+    ? (kind === "parent"
+      ? `${escapeHtml(fromName ?? "A coach")} at ${escapeHtml(where)} added ${escapeHtml(athleteFirst)} to the roster on ProLyt. A parent approves the profile first. Nothing is public and no one can message ${escapeHtml(athleteFirst)} until you do.`
+      : `${escapeHtml(fromName ?? "Your coach")} at ${escapeHtml(where)} added you to the roster on ProLyt. Open your profile to claim it. No college or recruiter sees anything unless you choose to share it.`)
+    : kind === "parent"
     ? `${escapeHtml(athleteFirst)} started an athlete profile on ProLyt and listed you as their parent. Nothing is public and no one can message ${escapeHtml(athleteFirst)} until you approve.`
     : `${escapeHtml(fromName ?? "Your parent")} gave you your own login to your ProLyt athlete profile. Your stats, film and history are already there.`;
   if (!key) {

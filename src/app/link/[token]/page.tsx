@@ -75,7 +75,7 @@ export default async function LinkPage({ params, searchParams }: { params: Promi
           <div>
             <Kicker>Your own login</Kicker>
             <h1 className="mt-1 font-display text-[40px] uppercase leading-none">Hey {p.first_name}, your profile is ready</h1>
-            <p className="mt-2 text-soft">Sign in with your own email to connect it. Your parent keeps oversight until you&apos;re 18.</p>
+            <p className="mt-2 text-soft">Sign in with your own email to connect it. If you&apos;re under 18, your parent keeps oversight.</p>
           </div>
           {error ? <Notice tone="bad">{error}</Notice> : null}
           {me ? (

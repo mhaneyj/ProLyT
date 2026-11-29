@@ -37,7 +37,7 @@ export default async function Recruiting({ params, searchParams }: { params: Pro
   const d = await asUser(me.id, async (q) => {
     const [r] = await q<{ guardian: boolean; state: "hidden" | "visible" | "open"; fields: string[]; eligible: boolean; effective: string; enabled: boolean;
       age: number; school: string | null; hometown: string | null; gpa: string | null; major: string | null; show_ac: boolean; grad: number | null }>(`
-      select is_guardian(a.id) guardian, a.recruiting_state state, a.recruiting_fields fields, recruit_eligible(a.id) eligible, recruiting_effective(a.id) effective,
+      select recruiting_controller(a.id) guardian, a.recruiting_state state, a.recruiting_fields fields, recruit_eligible(a.id) eligible, recruiting_effective(a.id) effective,
         exists (select 1 from program_athletes pa join orgs o on o.id = pa.org_id where pa.athlete_id = a.id and pa.status = 'active' and o.recruiting_enabled) enabled,
         age_on(a.birth_date) age, a.school, a.hometown, a.gpa::text, a.intended_major major, a.show_academics show_ac, a.grad_year grad
       from athletes a where a.id = $1`, [id]);
