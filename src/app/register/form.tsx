@@ -1,5 +1,6 @@
 "use client";
 import { PolicyBlock, type Policy } from "./policy";
+import { OptionalConsents } from "./optional-consents";
 import { useActionState, useState } from "react";
 import Link from "next/link";
 import { registerAthlete, type RegisterState } from "./actions";
@@ -30,7 +31,7 @@ function under13(birth: string) {
 const PLACEHOLDER: Record<string, string> = { hockey: "C, LW, RW, D, G", football: "OL, WR, QB…" };
 const title = (x: string) => x.replace(/\b\w/g, (c) => c.toUpperCase());
 
-export function RegisterForm({ plans, stripe, sports = ["football"], policy = null }: { plans: Plan[]; stripe: boolean; sports?: string[]; policy?: Policy | null }) {
+export function RegisterForm({ plans, stripe, sports = ["football"], policy = null, program = "the program" }: { plans: Plan[]; stripe: boolean; sports?: string[]; policy?: Policy | null; program?: string }) {
   const [sport, setSport] = useState(sports[0]);
   const [state, action, pending] = useActionState<RegisterState, FormData>(registerAthlete, {});
   const [birth, setBirth] = useState(state.values?.birth ?? "");
@@ -107,6 +108,7 @@ export function RegisterForm({ plans, stripe, sports = ["football"], policy = nu
           <input type="checkbox" name="media" defaultChecked={v.media === "on"} className="mt-0.5 size-5 flex-none accent-[var(--color-gold)]" />
           <span>Optional: coaches may photograph and film my athlete for training and program use. Nothing is posted publicly without my approval each time.</span>
         </label>
+        <OptionalConsents program={program} id="sms_phone" values={v} />
         {young ? (
           <label className="flex gap-3 rounded-lg border border-gold p-3 text-sm text-soft">
             <input type="checkbox" name="verify" defaultChecked={v.verify === "on"} className="mt-0.5 size-5 flex-none accent-[var(--color-gold)]" />

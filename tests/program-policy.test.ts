@@ -52,3 +52,26 @@ describe("program commitment policy", () => {
     expect((await text(OTHER)).rows).toHaveLength(0);
   });
 });
+
+describe("optional permissions (photos, promo, texts)", () => {
+  it("a family gives and takes back each permission; the record stays", async () => {
+    await as(db, PARENT, () => db.query("select set_optional_consents($1,$2,true,true,true,'(530) 555-1212','Pat Parent')", [kid, ORG]));
+    const on = () => as(db, PARENT, () => db.query<{ media: boolean; promo: boolean; sms: boolean; phone: string }>("select media, promo, sms, phone from optional_consents($1)", [kid])).then((r) => r.rows[0]);
+    expect(await on()).toEqual({ media: true, promo: true, sms: true, phone: "5305551212" });
+    await as(db, PARENT, () => db.query("select set_optional_consents($1,$2,null,false,false,null,null)", [kid, ORG])); // null leaves photos alone
+    expect(await on()).toMatchObject({ media: true, promo: false, sms: false });
+    expect((await db.query("select 1 from consents where kind in ('promo_release','sms_opt_in') and revoked_at is not null")).rows.length).toBe(2);
+  });
+  it("texts need a real number, and only the family can change anything", async () => {
+    await expect(as(db, PARENT, () => db.query("select set_optional_consents($1,$2,null,null,true,'123',null)", [kid, ORG]))).rejects.toThrow(/mobile number/);
+    await expect(as(db, COACH, () => db.query("select set_optional_consents($1,$2,true,true,true,'5305551212','Coach')", [kid, ORG]))).rejects.toThrow(/family/);
+    await expect(as(db, OTHER, () => db.query("select set_optional_consents($1,$2,true,null,null,null,'X')", [kid, ORG]))).rejects.toThrow(/family/);
+    expect(await as(db, COACH, () => db.query("select * from optional_consents($1)", [kid])).then((r) => r.rows)).toHaveLength(0);
+  });
+  it("a new number replaces the old opt-in instead of stacking", async () => {
+    await as(db, PARENT, () => db.query("select set_optional_consents($1,$2,null,null,true,'5305559999','Pat Parent')", [kid, ORG]));
+    await as(db, PARENT, () => db.query("select set_optional_consents($1,$2,null,null,true,'5305558888','Pat Parent')", [kid, ORG]));
+    const live = (await db.query<{ detail: string }>("select detail from consents where kind='sms_opt_in' and athlete_id=$1 and revoked_at is null", [kid])).rows;
+    expect(live).toEqual([{ detail: "5305558888" }]);
+  });
+});

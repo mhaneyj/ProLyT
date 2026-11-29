@@ -3,11 +3,12 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { connectAthlete, type RegisterState } from "./actions";
 import { PolicyBlock, type Policy } from "./policy";
+import { OptionalConsents } from "./optional-consents";
 
 type Plan = { id: string; name: string; price_cents: number };
 const input = "min-h-12 w-full rounded-md border border-[#333] bg-[#111] px-3 text-cream";
 
-export function ConnectForm({ athletes, plans, policy = null }: { athletes: { id: string; first_name: string; last_name: string; programs: string | null }[]; plans: Plan[]; policy?: Policy | null }) {
+export function ConnectForm({ athletes, plans, policy = null, program = "the program" }: { athletes: { id: string; first_name: string; last_name: string; programs: string | null }[]; plans: Plan[]; policy?: Policy | null; program?: string }) {
   const [state, action, pending] = useActionState<RegisterState, FormData>(connectAthlete, {});
   const v = state.values ?? {};
   return (
@@ -35,6 +36,7 @@ export function ConnectForm({ athletes, plans, policy = null }: { athletes: { id
         <input type="checkbox" name="media" defaultChecked={v.media === "on"} className="mt-0.5 size-5 flex-none accent-[var(--color-gold)]" />
         <span>Optional: coaches may photograph and film my athlete for training.</span>
       </label>
+      <OptionalConsents program={program} id="c-sms-phone" values={v} />
       {policy ? <PolicyBlock policy={policy} id="c-commit" value={v.commit} /> : null}
       <div>
         <label htmlFor="c-signer" className="mb-1.5 block text-sm text-soft">Type your full name to sign</label>

@@ -58,7 +58,7 @@ export default async function Register() {
         <Card accent>
           <div className="font-semibold">Already on ProLyt?</div>
           <p className="mb-3 mt-1 text-sm text-soft">Bring their profile and verified results with them. {brand.name} only sees it once you connect.</p>
-          <ConnectForm athletes={existing} plans={plans} policy={policy} />
+          <ConnectForm athletes={existing} plans={plans} policy={policy} program={brand.name} />
         </Card>
       ) : null}
 
@@ -66,7 +66,7 @@ export default async function Register() {
         <h2 className="font-cond text-[15px] font-extrabold uppercase tracking-[2px] text-soft">{existing.length ? "Or add a new athlete" : "New athlete"}</h2>
         <p className="mt-1 text-sm text-muted">About 3 minutes. Their ProLyt profile belongs to your family and goes with them to any program.</p>
       </div>
-      <RegisterForm plans={plans} sports={sports} policy={policy} stripe={stripeConfigured && (me?.features.payments ?? true)} />
+      <RegisterForm plans={plans} sports={sports} policy={policy} program={brand.name} stripe={stripeConfigured && (me?.features.payments ?? true)} />
       <div className="text-center"><PoweredBy /></div>
     </main>
   );

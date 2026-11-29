@@ -29,12 +29,19 @@ const schema = z.object({
   media: z.string().optional(),
   verify: z.string().optional(),
   commit: z.string().optional(),
+  promo: z.string().optional(),
+  sms: z.string().optional(),
+  sms_phone: z.string().trim().max(30).optional(),
 });
 
 /** If the program has a commitment policy, the family must type I ACCEPT. Checked on the server, not just in the form. */
 async function requireCommitment(q: <T>(sql: string, p?: unknown[]) => Promise<T[]>, orgId: string, typed: string | undefined) {
   const [o] = await q<{ x: string | null }>("select commitment_text x from orgs where id = $1", [orgId]);
   if (o?.x && !/^\s*i\s+accept\s*$/i.test(typed ?? "")) throw new Error("Type I ACCEPT to confirm the program commitment.");
+}
+
+function textOptInProblem(sms: string | undefined, phone: string | undefined) {
+  return sms === "on" && (phone ?? "").replace(/\D/g, "").length < 10 ? "Enter a mobile number to receive texts, or uncheck the text box." : null;
 }
 
 export type RegisterState = { error?: string; values?: Record<string, string> };
@@ -61,6 +68,9 @@ async function register(form: FormData): Promise<RegisterState | void> {
     return { error: "Athletes under 13 need you to confirm you are their parent or legal guardian." };
   }
 
+  const smsProblem = textOptInProblem(d.sms, d.sms_phone);
+  if (smsProblem) return { error: smsProblem };
+
   let athleteId: string;
   try {
     athleteId = await asUser(me.id, async (q) => {
@@ -74,6 +84,7 @@ async function register(form: FormData): Promise<RegisterState | void> {
          d.media === "on", age < 13 && d.verify === "on", d.emergency_name, d.emergency_phone, d.allergies || null, d.conditions || null],
       );
       await q("select accept_program_policy($1, $2, $3)", [r.id, org.id, d.signer]);
+      await q("select set_optional_consents($1, $2, null, $3, $4, $5, $6)", [r.id, org.id, d.promo === "on", d.sms === "on", d.sms_phone || null, d.signer]);
       if (d.sport) await q("select set_athlete_sport($1, $2)", [r.id, d.sport]);
       return r.id;
     });
@@ -96,6 +107,9 @@ const connectSchema = z.object({
   agree: z.literal("on", { error: "Agree to the program's terms and waiver" }),
   media: z.string().optional(),
   commit: z.string().optional(),
+  promo: z.string().optional(),
+  sms: z.string().optional(),
+  sms_phone: z.string().trim().max(30).optional(),
 });
 
 /** Connects an athlete who already has a ProLyt profile to this program. */
@@ -105,6 +119,8 @@ export async function connectAthlete(prev: RegisterState, form: FormData): Promi
   const parsed = connectSchema.safeParse(values);
   if (!parsed.success) return { error: parsed.error.issues[0].message, values };
   const d = parsed.data;
+  const smsProblem = textOptInProblem(d.sms, d.sms_phone);
+  if (smsProblem) return { error: smsProblem, values };
   try {
     await asUser(me.id, async (q) => {
       const [org] = await q<{ id: string }>("select id from orgs where slug = $1", [await currentOrgSlug()]);
@@ -112,6 +128,7 @@ export async function connectAthlete(prev: RegisterState, form: FormData): Promi
       await requireCommitment(q, org.id, d.commit);
       await q("select connect_athlete($1, $2, $3, $4, $5)", [org.id, d.athlete, d.plan || null, d.signer, d.media === "on"]);
       await q("select accept_program_policy($1, $2, $3)", [d.athlete, org.id, d.signer]);
+      await q("select set_optional_consents($1, $2, null, $3, $4, $5, $6)", [d.athlete, org.id, d.promo === "on", d.sms === "on", d.sms_phone || null, d.signer]);
     });
   } catch (e) {
     return { error: dbMessage(e), values };

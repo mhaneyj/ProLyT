@@ -32,3 +32,19 @@ export async function leaveProgram(form: FormData) {
   revalidatePath("/", "layout");
   redirect(`/family/programs?athlete=${athlete}&done=${encodeURIComponent("You left the program." + billing)}`);
 }
+
+/** Turn the optional permissions for one athlete in one program on or off. Takes effect straight away. */
+export async function savePermissions(form: FormData) {
+  const me = await requireMe();
+  const athlete = String(form.get("athlete") ?? "");
+  const org = String(form.get("org") ?? "");
+  const on = (k: string) => form.get(k) === "on";
+  try {
+    await asUser(me.id, (q) => q("select set_optional_consents($1, $2, $3, $4, $5, $6, null)",
+      [athlete, org, on("media"), on("promo"), on("sms"), String(form.get("sms_phone") ?? "") || null]));
+  } catch (e) {
+    redirect(`/family/programs?athlete=${athlete}&error=${encodeURIComponent(dbMessage(e))}`);
+  }
+  revalidatePath("/family/programs");
+  redirect(`/family/programs?athlete=${athlete}&done=${encodeURIComponent("Permissions saved.")}`);
+}
