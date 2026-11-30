@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireMe } from "@/lib/auth";
 import { asUser } from "@/lib/db";
 import { TZ, money, time } from "@/lib/domain/format";
@@ -15,8 +16,8 @@ type S = {
 type Use = { athlete_id: string; org_id: string; week: string; plan: string; per_week: number | null; booked: number; plan_limit: "allow" | "block" | "charge"; extra_price_cents: number | null };
 type Kid = { id: string; first_name: string; org_id: string };
 
-export default async function Schedule({ searchParams }: { searchParams: Promise<{ error?: string; paid?: string; pack?: string }> }) {
-  const { error, paid: justPaid, pack: sp_pack } = await searchParams;
+export default async function Schedule({ searchParams }: { searchParams: Promise<{ error?: string; paid?: string; pack?: string; view?: string }> }) {
+  const { error, paid: justPaid, pack: sp_pack, view } = await searchParams;
   const me = await requireMe();
   const payOnline = stripeConfigured && me.features.payments;
   const isFamily = me.roles.includes("guardian") && !me.roles.includes("coach") && !me.roles.includes("owner");
@@ -51,7 +52,8 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
   const thisWeek = usage.filter((u) => u.week === usage.map((x) => x.week).sort()[0] && u.per_week);
 
   const byDay = new Map<string, S[]>();
-  for (const s of sessions) {
+  const mine = view === "mine";
+  for (const s of sessions.filter((x) => !mine || x.booked.length)) {
     const day = new Date(s.starts_at).toLocaleDateString("en-US", { timeZone: TZ, weekday: "long", month: "short", day: "numeric" });
     byDay.set(day, [...(byDay.get(day) ?? []), s]);
   }
@@ -61,9 +63,18 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
     <>
       <Title sub={isFamily ? (me.features.booking ? "Tap Book to save a spot. Next 3 weeks." : "Next 3 weeks. Your coach books sessions for you.") : "All sessions, next 3 weeks."}>Schedule</Title>
       {justPaid ? <Notice tone="good">Paid. The booking shows here as soon as the payment clears (a few seconds).</Notice> : null}
+      {isFamily ? (
+        <nav aria-label="Show" className="flex gap-1">
+          {([["", "All sessions"], ["mine", "My bookings"]] as const).map(([v, l]) => (
+            <Link key={v} href={v ? `/schedule?view=${v}` : "/schedule"} aria-current={(mine ? "mine" : "") === v ? "page" : undefined}
+              className={`flex min-h-11 items-center rounded-full px-4 text-sm font-bold ${(mine ? "mine" : "") === v ? "bg-gold text-on-gold" : "text-soft hover:text-cream"}`}>{l}</Link>
+          ))}
+        </nav>
+      ) : null}
       {places.length ? (
         <Card>
-          <h2 className="font-cond text-[15px] font-extrabold uppercase tracking-[2px] text-soft">Where we train</h2>
+          <details>
+          <summary className="flex min-h-11 cursor-pointer items-center font-cond text-[15px] font-extrabold uppercase tracking-[2px] text-soft">Where we train · {places.length} location{places.length === 1 ? "" : "s"}</summary>
           <ul className="mt-2 flex flex-col">
             {places.map((l) => (
               <li key={l.id} className="flex flex-col gap-0.5 border-b border-line py-2.5 last:border-0">
@@ -73,6 +84,7 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
               </li>
             ))}
           </ul>
+          </details>
         </Card>
       ) : null}
       {error ? <Notice tone="bad">{error}</Notice> : null}
@@ -114,10 +126,11 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
           })}
         </div>
       ) : null}
-      {sessions.length === 0 ? <Empty title="Nothing scheduled">New sessions show up here as soon as coaches post them.</Empty> : null}
+      {byDay.size === 0 ? <Empty title={mine ? "No bookings yet" : "Nothing scheduled"}>{mine ? "Sessions you book show up here." : "New sessions show up here as soon as coaches post them."}</Empty> : null}
       {[...byDay].map(([day, list]) => (
         <section key={day} className="flex flex-col gap-2">
           <h2 className="font-cond text-[15px] font-extrabold uppercase tracking-[2px] text-soft">{day}</h2>
+          <div className="flex flex-col gap-2 lg:grid lg:grid-cols-2">
           {list.map((s) => {
             const myKids = kids.filter((k) => k.org_id === s.org_id);
             const started = new Date(s.starts_at).getTime() < now;
@@ -134,6 +147,7 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
                     <div className="text-sm text-muted">{[s.coach, s.location].filter(Boolean).join(" · ")}</div>
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                       {paid ? <Pill>{money(s.price_cents!)}</Pill> : null}
+                      {s.booked.length ? <a href={`/api/schedule/ics?session=${s.id}`} className="-my-2 inline-flex min-h-11 items-center px-1 text-[13px] font-semibold text-gold underline">Add to calendar</a> : null}
                       {s.spots !== null ? <Pill tone={s.spots === 0 ? "bad" : s.spots <= 3 ? "warn" : "muted"}>{s.spots === 0 ? "Full" : `${s.spots} spot${s.spots === 1 ? "" : "s"} left`}</Pill> : null}
                     </div>
                   </div>
@@ -237,6 +251,7 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
               </Card>
             );
           })}
+          </div>
         </section>
       ))}
     </>
