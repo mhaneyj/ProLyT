@@ -23,6 +23,7 @@ export default async function Admin() {
   return (
     <>
       <Title sub="You control every program, person and permission. Admins see totals, never children's records, unless you add yourself to a program.">ProLyt admin</Title>
+      <Link href="/admin/licenses" className="inline-flex min-h-11 items-center text-sm font-semibold text-gold">Season fees →</Link>
       <AdminTabs on="programs" />
       <div className="grid grid-cols-3 gap-2">
         <Stat label="Programs" value={rows.length} />

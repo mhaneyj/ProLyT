@@ -87,7 +87,7 @@ export function RegisterForm({ coveredTeams = [], plans, stripe, sports = ["foot
             <input type="radio" checked={team === t.id} onChange={() => { setTeam(t.id); setPlan(""); }} className="size-5 accent-[var(--color-gold)]" />
             <span className="flex-1">
               <span className="block font-semibold">I&apos;m on {t.name}</span>
-              <span className="block text-xs text-muted">No membership needed. A coach approves your spot.</span>
+              <span className="block text-xs text-muted">No membership needed. A coach picks who is covered and approves your spot.</span>
             </span>
             <span className="tabular font-display text-2xl">$0</span>
           </label>

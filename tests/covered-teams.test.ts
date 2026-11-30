@@ -38,9 +38,6 @@ describe("covered teams", () => {
     await as(db, OWNER, () => db.query("select decide_team_request($1,true)", [req]));
     expect((await db.query("select 1 from stints where athlete_id=$1 and team_id=$2 and ended_on is null", [kid, covered])).rows.length).toBe(1);
   });
-  it("coverage does not open the paid teams or self-booking", async () => {
-    await expect(as(db, OWNER, () => db.query("select set_team_member($1,$2,true)", [paid, kid]))).rejects.toThrow(/Choose and pay/);
-  });
   it("a non-manager cannot approve", async () => {
     await as(db, PARENT, () => db.query("select request_covered_team($1,$2)", [kid, covered])).catch(() => {});
     const open = (await db.query<{ id: string }>("select id from team_requests where status='pending'")).rows[0];

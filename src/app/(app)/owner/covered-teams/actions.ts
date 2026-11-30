@@ -29,3 +29,24 @@ export async function decideRequest(form: FormData) {
   revalidatePath(BACK);
   redirect(`${BACK}?done=${approve ? "approved" : "declined"}`);
 }
+
+export async function grantCoverage(form: FormData) {
+  const me = await requireMe();
+  const athlete = form.get("athlete");
+  if (!isId(athlete) || !me.orgId) return;
+  const reason = String(form.get("reason") ?? "").slice(0, 200);
+  try { await asUser(me.id, (q) => q("select grant_coverage($1, $2, $3)", [athlete, me.orgId, reason])); }
+  catch (e) { redirect(`${BACK}?error=${encodeURIComponent(dbMessage(e))}`); }
+  revalidatePath(BACK);
+  redirect(`${BACK}?done=covered`);
+}
+
+export async function endCoverage(form: FormData) {
+  const me = await requireMe();
+  const athlete = form.get("athlete");
+  if (!isId(athlete) || !me.orgId) return;
+  try { await asUser(me.id, (q) => q("select end_coverage($1, $2)", [athlete, me.orgId])); }
+  catch (e) { redirect(`${BACK}?error=${encodeURIComponent(dbMessage(e))}`); }
+  revalidatePath(BACK);
+  redirect(`${BACK}?done=ended`);
+}

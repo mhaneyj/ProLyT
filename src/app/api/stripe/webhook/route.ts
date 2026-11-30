@@ -49,6 +49,10 @@ export async function POST(request: NextRequest) {
           break;
         }
         const s = event.data.object;
+        if (s.metadata?.org_license_id && s.payment_status === "paid") {
+          await q("select complete_org_license($1, $2)", [s.metadata.org_license_id, s.id]);
+          break;
+        }
         if (s.metadata?.session_payment_id && s.payment_status === "paid") {
           await q("select complete_session_payment($1, $2)", [s.metadata.session_payment_id, s.id]);
           break;
