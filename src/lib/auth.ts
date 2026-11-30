@@ -76,7 +76,7 @@ export const getMe = cache(async (): Promise<Me | null> => {
     const [col] = await q<{ school_id: string; school: string; school_status: string; role: "admin" | "coach" | "delegate"; status: string; title: string; can_contact: boolean }>("select * from college_me()");
     const org = hostBrand
       ? { id: hostBrand.id, name: hostBrand.name, slug: hostBrand.slug }
-      : programs[0] ?? null;
+      : adm.ok ? null : programs[0] ?? null; // ProLyt staff on the bare domain have no program to guess
     const info = await orgInfo(org?.id ?? null);
     return {
       athleteId: self?.id ?? null,
@@ -132,6 +132,7 @@ export async function requirePerm(p: Perm): Promise<Me & { orgId: string }> {
 
 export function homeFor(me: Me) {
   if (me.orgPaused && !me.isPlatformAdmin) return "/paused";
+  if (me.isPlatformAdmin && !me.orgId) return "/admin";
   if (me.roles.includes("owner")) return "/owner";
   if (me.roles.includes("coach")) return "/coach";
   if (me.roles.includes("guardian") || me.isParent) return "/family";

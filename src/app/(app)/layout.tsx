@@ -23,11 +23,19 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (me.orgPaused && !me.isPlatformAdmin) redirect(homeFor(me));
   const brand = await brandById(me.orgId);
   const items: NavItem[] = [];
+  const adminOnly = me.isPlatformAdmin && !me.orgId; // ProLyt staff on the bare domain: no program, just the console
   const staff = me.roles.includes("coach") || me.roles.includes("owner");
   const chat = me.features.messaging;
   const feed: NavItem = { href: "/feed", label: "Arena", icon: "feed", match: "/feed" };
   const msgs: NavItem | null = chat ? { href: "/messages", label: "Messages", icon: "chat", badge: await unreadCount(me.id) } : null;
-  if (staff) {
+  if (adminOnly) {
+    items.push(
+      { href: "/admin", label: "Overview", icon: "dashboard" },
+      { href: "/admin/people", label: "People", icon: "profile" },
+      { href: "/admin/support", label: "Support", icon: "chat" },
+      { href: "/admin/licenses", label: "Money", icon: "money" },
+    );
+  } else if (staff) {
     if (me.roles.includes("owner")) items.push({ href: "/owner", label: "Dashboard", icon: "dashboard" });
     items.push({ href: "/coach", label: "Today", icon: "today" });
     items.push(feed);
@@ -60,7 +68,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     if (msgs) items.push(msgs);
   }
   if (MARKETPLACE && await isTrainer(me.id)) items.splice(Math.min(items.length, 4), 0, { href: "/trainer", label: "Trainer", icon: "schedule", match: "/trainer" });
-  if (me.isPlatformAdmin) items.push({ href: "/admin", label: "ProLyt", icon: "admin" });
+  if (me.isPlatformAdmin && !adminOnly) items.push({ href: "/admin", label: "ProLyt", icon: "admin" });
 
   const initials = (me.name ?? "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("") || "?";
   const home = (size: number, mark: string, wrap = false) => (

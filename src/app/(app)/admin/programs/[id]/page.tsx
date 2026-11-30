@@ -43,7 +43,7 @@ export default async function AdminProgram({ params, searchParams }: { params: P
 
   return (
     <>
-      <AdminTabs on="programs" />
+      <AdminTabs on="overview" />
       <Link href="/admin" className="inline-flex min-h-11 items-center text-sm font-semibold">← Programs</Link>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">

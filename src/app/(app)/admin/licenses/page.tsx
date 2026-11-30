@@ -21,7 +21,7 @@ export default async function Licenses({ searchParams }: { searchParams: Promise
   const input = "min-h-11 w-full rounded-md border border-[#333] bg-[#111] px-2.5 text-[15px] text-cream";
   return (
     <>
-      <AdminTabs on="programs" />
+      <AdminTabs on="money" />
       <Title sub="One payment per season. Athletes in the program pay nothing.">Season fees</Title>
       {sp.error ? <Notice tone="bad">{sp.error}</Notice> : null}
       <Card>
