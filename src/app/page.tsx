@@ -33,26 +33,28 @@ export default async function Welcome() {
   const points = brand ? FAMILY : PROGRAM;
 
   return (
-    <main style={brand ? (themeVars(brand.brand_color) as React.CSSProperties) : undefined} className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 px-5 py-8">
+    <main style={brand ? (themeVars(brand.brand_color) as React.CSSProperties) : undefined} className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 px-5 py-8 md:max-w-2xl lg:grid lg:max-w-5xl lg:grid-cols-2 lg:content-center lg:gap-x-16 lg:gap-y-10 lg:px-10 lg:py-14">
+      <div className="flex flex-col gap-6 lg:col-start-1 lg:row-start-1 lg:justify-end">
       {brand ? <ProgramLogo brand={brand} size={88} /> : <ProLytMark className="text-4xl" />}
       <div className="flex flex-col gap-4">
         <Kicker>{brand ? `${brand.name} · Athlete portal` : "Athlete development platform"}</Kicker>
-        <h1 className="font-display text-[52px] uppercase leading-[0.95]">
+        <h1 className="font-display text-[52px] uppercase leading-[0.95] lg:text-[88px]">
           Train it.
           <br />
           Track it.
           <br />
           <span className="text-gold">ProLyt.</span>
         </h1>
-        <p className="text-soft">{brand
+        <p className="text-soft lg:text-lg">{brand
           ? `Your athlete's progress with ${brand.name}, highlighted: schedule, verified results, film and coach notes in one place.`
           : "The athlete profile, team app and event platform for youth and high school football programs."}</p>
       </div>
+      </div>
 
       {brand ? (
-        <div aria-hidden="true" className="relative -my-1 flex justify-center py-2">
+        <div aria-hidden="true" className="relative -my-1 flex justify-center py-2 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:items-center">
           <span className="absolute inset-x-6 top-1/2 h-1/2 -translate-y-1/2 rounded-full bg-gold/20 blur-3xl" />
-          <div className="relative w-[58%] -rotate-[4deg] drop-shadow-[0_18px_30px_rgba(0,0,0,0.6)]">
+          <div className="relative w-[58%] -rotate-[4deg] md:w-[46%] lg:w-[62%] drop-shadow-[0_18px_30px_rgba(0,0,0,0.6)]">
             <PlayerCard size="sm" tier="player" first="Your" last="Athlete" position="ATH" grad={null} photo={null} ovr={84} attrs={null}
               series="ProLyt" team={brand.name} number="7" foil />
           </div>
@@ -60,7 +62,7 @@ export default async function Welcome() {
       ) : null}
 
       {events.length ? (
-        <section aria-label="Events" className="flex flex-col gap-2">
+        <section aria-label="Events" className="flex flex-col gap-2 lg:col-span-2 lg:grid lg:grid-cols-3 lg:gap-3">
           {events.map((e) => (
             <Link key={e.id} href={`/e/${e.id}`} className="flex min-h-16 items-center justify-between gap-3 rounded-[14px] border-2 border-gold bg-gold/10 px-4">
               <span className="min-w-0">
@@ -73,7 +75,7 @@ export default async function Welcome() {
         </section>
       ) : null}
 
-      <ul className="flex flex-col gap-3">
+      <ul className="flex flex-col gap-3 lg:col-span-2 lg:grid lg:grid-cols-3 lg:gap-8 lg:border-t lg:border-line lg:pt-8">
         {points.map(([h, t]) => (
           <li key={h} className="flex gap-3">
             <span aria-hidden="true" className="mt-1 size-2.5 flex-none rounded-full bg-gold" />
@@ -82,7 +84,7 @@ export default async function Welcome() {
         ))}
       </ul>
 
-      <div className="mt-auto flex flex-col gap-3">
+      <div className="mt-auto flex flex-col gap-3 lg:col-start-1 lg:row-start-2 lg:mt-0 lg:max-w-sm">
         <LinkButton href="/login">Sign in</LinkButton>
         {brand ? <LinkButton href="/register" kind="ghost">Register an athlete</LinkButton> : null}
         <nav aria-label="Legal" className="flex justify-center gap-4 text-[12px] text-muted">
