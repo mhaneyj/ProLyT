@@ -19,3 +19,9 @@ export function feeOfCharged(chargedCents: number, paidBy: "program" | "family",
  * on the payment. It is charged to ProLyt's account, so the weekly settlement passes it on to the program.
  */
 export const estimateProcessingCents = (chargedCents: number) => (chargedCents > 0 ? Math.round(chargedCents * 0.029) + 30 : 0);
+
+/** ProLyt's cut of a subscription invoice as a percent of what the family is charged (Stripe's application_fee_percent). */
+export function applicationFeePercent(paidBy: "program" | "family", bps = PLATFORM_FEE_BPS) {
+  const pct = paidBy === "family" ? (bps / (10000 + bps)) * 100 : bps / 100;
+  return Math.round(pct * 100) / 100;
+}

@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { currentUserId } from "@/lib/auth";
 import { asService, asUser, dbMessage } from "@/lib/db";
-import { feePercent, priceWithFee } from "@/lib/fees";
+import { applicationFeePercent, feePercent, priceWithFee } from "@/lib/fees";
+import { onAccount, programCharge } from "@/lib/program-charge";
 import { payRoute, requestBase, stripe, stripeConfigured } from "@/lib/stripe";
 
 // Starts a monthly membership checkout for one athlete the signed-in parent registered.
@@ -38,6 +39,9 @@ async function start(request: NextRequest, athleteId: string | null) {
   // ProLyt can switch online payments off per program
   const [f] = await asUser(uid, (q) => q<{ enabled: boolean; paid_by: "program" | "family" }>("select has_feature(id, 'payments') enabled, fee_paid_by paid_by from orgs where id = $1", [m.org_id]));
   if (!f?.enabled) return NextResponse.redirect(`${base}/family?chosen=1`, 303);
+  // A program that is paid directly takes the money on its own Stripe account, once that account is ready.
+  const charge = await programCharge(m.org_id);
+  if (!charge.ready) return NextResponse.redirect(`${base}/family?chosen=1&error=${encodeURIComponent("This program is finishing its payment setup. Your spot is saved; your coach will tell you when you can pay.")}`, 303);
   const { feeCents } = priceWithFee(m.price_cents, f.paid_by);
   // A one-time registration fee, charged with the first payment and never again for this athlete in this program.
   const regCents = !m.reg_paid && (m.reg ?? 0) > 0 ? m.reg! : 0;
@@ -66,10 +70,13 @@ async function start(request: NextRequest, athleteId: string | null) {
       price_data: { currency: "usd", unit_amount: feeCents, recurring: { interval: "month" as const }, product_data: { name: `Service fee (${feePercent()})` } },
     }] : [])],
     metadata: { membership_id: m.membership_id, org_id: m.org_id, ...(regCents ? { registration_fee_cents: String(regCents) } : {}) },
-    subscription_data: { metadata: { membership_id: m.membership_id, org_id: m.org_id } },
+    subscription_data: {
+      metadata: { membership_id: m.membership_id, org_id: m.org_id },
+      ...(charge.direct ? { application_fee_percent: applicationFeePercent(f.paid_by) } : {}),
+    },
     success_url: `${base}/family?paid=1`,
     cancel_url: `${base}/family`,
-  });
+  }, onAccount(charge));
   return NextResponse.redirect(session.url!, 303);
 }
 

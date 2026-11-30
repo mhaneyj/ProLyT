@@ -13,8 +13,8 @@ export default async function Earnings({ searchParams }: { searchParams: Promise
   const sp = await searchParams;
   const me = await requireRole("coach");
   const data = await asUser(me.id, async (q) => {
-    const [m] = await q<{ pay_type: string | null; stripe_account_id: string | null; payouts_enabled: boolean }>(
-      "select pay_type, stripe_account_id, payouts_enabled from org_members where user_id = $1 and role = 'coach' limit 1", [me.id]);
+    const [m] = await q<{ pay_type: string | null; stripe_account_id: string | null; payouts_enabled: boolean; direct: boolean; program: string }>(
+      "select m.pay_type, m.stripe_account_id, m.payouts_enabled, o.payment_model = 'direct' direct, o.name program from org_members m join orgs o on o.id = m.org_id where m.user_id = $1 and m.role = 'coach' limit 1", [me.id]);
     const rows = await q<E>(`
       select e.id, e.amount_cents, e.basis, e.status, e.created_at, s.title
       from coach_earnings e join sessions s on s.id = e.session_id
@@ -29,13 +29,13 @@ export default async function Earnings({ searchParams }: { searchParams: Promise
 
   return (
     <>
-      <Title sub={employee ? "You're paid through payroll. Sessions you check in are sent to payroll each week." : "Paid every Friday to your bank."}>My earnings</Title>
+      <Title sub={employee ? "You're paid through payroll. Sessions you check in are sent to payroll each week." : m?.direct ? `${m.program} pays you directly. This is what you've earned and what is still owed.` : "Paid every Friday to your bank."}>My earnings</Title>
 
       {sp.error ? <Notice tone="bad">{sp.error}</Notice> : null}
       {sp.setup === "done" ? <Notice tone="good">Thanks. Stripe is checking your details; payouts start once it confirms.</Notice> : null}
       {sp.setup === "unavailable" ? <Notice>Payout setup isn&apos;t switched on yet. The program owner needs to connect Stripe.</Notice> : null}
 
-      {!employee && !m?.payouts_enabled ? (
+      {!employee && !m?.direct && !m?.payouts_enabled ? (
         <Card accent>
           <div className="font-semibold">Get paid in about 5 minutes</div>
           <p className="mt-1 text-sm text-soft">Add your bank and tax info once on Stripe&apos;s secure page. ProLyt never sees your bank details.</p>
@@ -50,7 +50,7 @@ export default async function Earnings({ searchParams }: { searchParams: Promise
       ) : null}
 
       <div className="grid grid-cols-2 gap-2">
-        <Stat label={employee ? "To payroll" : "Next payout"} value={money(pending)} tone="gold" />
+        <Stat label={employee ? "To payroll" : m?.direct ? "Owed to you" : "Next payout"} value={money(pending)} tone="gold" />
         <Stat label={`${year} total`} value={money(ytd)} />
       </div>
 

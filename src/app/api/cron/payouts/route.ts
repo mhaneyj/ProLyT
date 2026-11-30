@@ -4,7 +4,8 @@ import { stripe, stripeConfigured } from "@/lib/stripe";
 import { estimateProcessingCents } from "@/lib/fees";
 import { settleWeek, type Earning, type Coach } from "@/lib/domain/settlement";
 
-// Weekly payout run (Vercel Cron, Fridays). For each program: pay contractor
+// Weekly payout run (Vercel Cron, Fridays), for programs on the older platform flow only (programs paid directly keep their own
+// money and pay their own coaches). For each such program: pay contractor
 // coaches for checked-in sessions, keep the licensing fee, send the rest to the program.
 // Idempotency keys make a retried run safe. Each program settles in its own transaction (a failure in one
 // never undoes or blocks another) and a few run at a time, so the run stays inside the time limit as programs grow.
@@ -84,7 +85,15 @@ export async function GET(request: NextRequest) {
   const orgs = await asService((q) => q<Org>(
     `select o.id, o.stripe_account_id, o.payouts_enabled, o.platform_fee_bps,
             coalesce((select max(period_end) from settlements s where s.org_id = o.id), o.created_at) since
-     from orgs o`));
+     from orgs o where o.payment_model = 'platform'`));
+  // Directly paid programs keep their own money and pay their own coaches, but the monthly coach pool still closes here
+  // so the amounts owed to each coach are ready for the owner to pay and mark paid.
+  const prevMonth = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
+  const direct = await asService((q) => q<{ id: string }>("select id from orgs where payment_model = 'direct'"));
+  for (const d of direct) {
+    try { await asService((q) => q("select run_coach_pool($1, $2)", [d.id, prevMonth])); }
+    catch (e) { console.error("[payouts] coach pool failed for", d.id, e instanceof Error ? e.message : e); }
+  }
   const now = new Date().toISOString();
   const bal = await stripe().balance.retrieve();
   const budget: Budget = { left: bal.available.filter((b) => b.currency === "usd").reduce((s, b) => s + b.amount, 0) };

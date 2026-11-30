@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getMe } from "@/lib/auth";
 import { asUser, dbMessage } from "@/lib/db";
+import { onAccount, programCharge } from "@/lib/program-charge";
 import { payRoute, requestBase, stripe, stripeConfigured } from "@/lib/stripe";
 import { track } from "@/lib/track";
 import { PLATFORM_FEE_BPS, feePercent } from "@/lib/fees";
@@ -27,6 +28,8 @@ export const POST = payRoute(async (request: NextRequest) => {
   } catch (e) {
     return back(dbMessage(e));
   }
+  const charge = await programCharge(p.org_id);
+  if (!charge.ready) return back("This program is finishing its payment setup. Ask your coach to book this one.");
   const when = new Date(p.starts_at).toLocaleString("en-US", { timeZone: "America/Los_Angeles", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   const checkout = await stripe().checkout.sessions.create({
     mode: "payment",
@@ -36,11 +39,11 @@ export const POST = payRoute(async (request: NextRequest) => {
       ...(p.fee_paid_by === "family" && p.fee_cents > 0 ? [{ quantity: 1, price_data: { currency: "usd", unit_amount: p.fee_cents, product_data: { name: `Service fee (${feePercent()})` } } }] : []),
     ],
     metadata: { session_payment_id: p.payment_id, org_id: p.org_id },
-    payment_intent_data: { metadata: { session_payment_id: p.payment_id, org_id: p.org_id }, statement_descriptor_suffix: descriptor(p.program) },
+    payment_intent_data: { metadata: { session_payment_id: p.payment_id, org_id: p.org_id }, statement_descriptor_suffix: descriptor(p.program), ...(charge.direct ? { application_fee_amount: p.fee_cents } : {}) },
     expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
     success_url: `${base}/schedule?paid=1`,
     cancel_url: `${base}/schedule`,
-  });
+  }, onAccount(charge));
   await track("session_checkout", { userId: me.id, orgId: p.org_id });
   return NextResponse.redirect(checkout.url!, 303);
 });

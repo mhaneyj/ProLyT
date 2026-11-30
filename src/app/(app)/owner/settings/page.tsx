@@ -41,7 +41,8 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       select t.id, t.name, t.level, t.season, (select count(*)::int from stints s where s.team_id = t.id and s.ended_on is null) n
       from teams t where t.org_id = $1 and t.active order by t.name`, [me.orgId]) : [];
     const payouts = can(me, "billing.manage") ? (await q<{ p: Payouts }>("select program_payouts($1) p", [me.orgId]))[0]?.p ?? null : null;
-    return { org, staff, invites, team, links, apps, teams, payouts };
+    const [pm] = await q<{ payment_model: string }>("select payment_model from orgs where id = $1", [me.orgId]);
+    return { org, staff, invites, team, links, apps, teams, payouts, direct: pm?.payment_model === "direct" };
   });
   const root = process.env.NEXT_PUBLIC_ROOT_DOMAIN;
 
@@ -91,12 +92,14 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       {d.payouts ? (
         <Card>
           <section id="payouts" className="flex scroll-mt-20 flex-col gap-3">
-            <SectionLabel right={d.payouts.enabled ? <Pill tone="good">Payouts on</Pill> : d.payouts.connected ? <Pill tone="warn">Finishing setup</Pill> : <Pill tone="warn">Not set up</Pill>}>Get paid</SectionLabel>
+            <SectionLabel right={d.payouts.enabled ? <Pill tone="good">{d.direct ? "Payments on" : "Payouts on"}</Pill> : d.payouts.connected ? <Pill tone="warn">Finishing setup</Pill> : <Pill tone="warn">Not set up</Pill>}>{d.direct ? "Take payments" : "Get paid"}</SectionLabel>
             {sp.saved === "payouts" ? <Notice tone="good">Saved. Stripe may take a few minutes to finish checking your details.</Notice> : null}
-            <p className="text-[13px] text-soft">Families pay through ProLyt. Every Friday we pay your coaches their share, take ProLyt&apos;s {feePercent()} platform fee and Stripe&apos;s card fees (about 2.9% + 30¢ per payment), and send the rest to your bank through Stripe.</p>
+            {d.direct ? (
+              <p className="text-[13px] text-soft">Families pay your own Stripe account, so the money is yours the moment Stripe releases it. ProLyt takes its {feePercent()} platform fee on each payment, and Stripe's card fees come out of your account. You pay your coaches yourself (payroll or bank transfer) and record it under Coach pay.</p>
+            ) : <p className="text-[13px] text-soft">Families pay through ProLyt. Every Friday we pay your coaches their share, take ProLyt&apos;s {feePercent()} platform fee and Stripe&apos;s card fees (about 2.9% + 30¢ per payment), and send the rest to your bank through Stripe.</p>}
             {!d.payouts.enabled ? (
               <>
-                <a href="/api/stripe/connect?for=program" className="flex min-h-12 items-center justify-center rounded-md bg-gold font-bold text-on-gold">{d.payouts.connected ? "Finish Stripe setup" : "Connect your bank with Stripe"}</a>
+                <a href="/api/stripe/connect?for=program" className="flex min-h-12 items-center justify-center rounded-md bg-gold font-bold text-on-gold">{d.payouts.connected ? "Finish Stripe setup" : d.direct ? "Set up your Stripe account" : "Connect your bank with Stripe"}</a>
                 {d.payouts.owed_cents ? <p className="text-[13px] text-gold">{money(d.payouts.owed_cents)} is waiting for you. It&apos;s sent with the first payout after setup.</p> : null}
               </>
             ) : null}
@@ -110,7 +113,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
               ))}
               <button className="min-h-11 rounded-md border-2 border-[#3a3a3a] text-sm font-bold hover:border-gold">Save</button>
             </form>
-            {d.payouts.recent.length ? (
+            {!d.direct && d.payouts.recent.length ? (
               <div className="flex flex-col gap-1">
                 <span className="text-sm font-semibold">Recent payouts</span>
                 {d.payouts.recent.map((r) => (

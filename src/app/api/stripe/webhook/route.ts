@@ -6,9 +6,9 @@ import { feeOfCharged } from "@/lib/fees";
 import { invoiceSubscriptionId } from "@/lib/stripe-events";
 
 /** Stripe's actual card fee on an invoice's charge, or null if it can't be read right now (the payout then uses an estimate). */
-async function processingFee(invoiceId: string): Promise<number | null> {
+async function processingFee(invoiceId: string, account?: string): Promise<number | null> {
   try {
-    const inv = (await stripe().invoices.retrieve(invoiceId, { expand: ["charge.balance_transaction"] })) as unknown as
+    const inv = (await stripe().invoices.retrieve(invoiceId, { expand: ["charge.balance_transaction"] }, account ? { stripeAccount: account } : undefined)) as unknown as
       { charge?: { balance_transaction?: { fee?: number } | string | null } | string | null };
     const bt = typeof inv.charge === "object" && inv.charge ? inv.charge.balance_transaction : null;
     return bt && typeof bt === "object" && typeof bt.fee === "number" ? bt.fee : null;
@@ -19,15 +19,18 @@ async function processingFee(invoiceId: string): Promise<number | null> {
 
 // Stripe → database. Every handler is safe to run twice (Stripe retries).
 export async function POST(request: NextRequest) {
-  const secret = process.env.STRIPE_WEBHOOK_SECRET;
-  if (!secret) return NextResponse.json({ error: "Webhook secret not set" }, { status: 500 });
+  // Two endpoints can point here: one for ProLyt's own account, one for Connect events from programs' own Stripe accounts.
+  // Each has its own signing secret; an event is accepted if it matches either.
+  const secrets = [process.env.STRIPE_WEBHOOK_SECRET, process.env.STRIPE_CONNECT_WEBHOOK_SECRET].filter((x): x is string => Boolean(x));
+  if (!secrets.length) return NextResponse.json({ error: "Webhook secret not set" }, { status: 500 });
 
-  let event: Stripe.Event;
-  try {
-    event = stripe().webhooks.constructEvent(await request.text(), request.headers.get("stripe-signature") ?? "", secret);
-  } catch {
-    return NextResponse.json({ error: "Bad signature" }, { status: 400 });
+  let event: Stripe.Event | null = null;
+  const body = await request.text();
+  for (const secret of secrets) {
+    try { event = stripe().webhooks.constructEvent(body, request.headers.get("stripe-signature") ?? "", secret); break; } catch { /* try the next secret */ }
   }
+  if (!event) return NextResponse.json({ error: "Bad signature" }, { status: 400 });
+  const account = event.account; // set only on events from a program's own Stripe account
 
   await asService(async (q) => {
     switch (event.type) {
@@ -92,7 +95,7 @@ export async function POST(request: NextRequest) {
         await q(`insert into payments (org_id, membership_id, amount_cents, platform_fee_cents, status, stripe_invoice_id)
                  values ($1, $2, $3, $4, 'paid', $5) on conflict (stripe_invoice_id) do nothing`,
           [ms.org_id, ms.id, inv.amount_paid, feeOfCharged(inv.amount_paid, ms.paid_by), inv.id]);
-        const fee = await processingFee(inv.id!);
+        const fee = await processingFee(inv.id!, account);
         if (fee !== null) await q("update payments set processing_fee_cents = $2 where stripe_invoice_id = $1 and processing_fee_cents is null", [inv.id, fee]);
         break;
       }
@@ -131,7 +134,8 @@ export async function POST(request: NextRequest) {
       case "account.updated": {
         const a = event.data.object;
         await q("update org_members set payouts_enabled = $2 where stripe_account_id = $1", [a.id, Boolean(a.payouts_enabled)]);
-        await q("update orgs set payouts_enabled = $2 where stripe_account_id = $1", [a.id, Boolean(a.payouts_enabled)]);
+        // A program can take payments only when Stripe lets it both charge cards and pay out.
+        await q("update orgs set payouts_enabled = $2 where stripe_account_id = $1", [a.id, Boolean(a.payouts_enabled) && Boolean(a.charges_enabled)]);
         await q("update trainer_profiles set payouts_enabled = $2 where stripe_account_id = $1", [a.id, Boolean(a.payouts_enabled) && Boolean(a.charges_enabled)]);
         break;
       }

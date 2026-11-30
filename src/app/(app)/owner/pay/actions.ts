@@ -38,3 +38,17 @@ export async function savePool(form: FormData) {
   revalidatePath("/owner/pay");
   back("ok", "Pool saved. It applies when each month closes.");
 }
+
+/** The program paid this coach outside ProLyt (payroll or bank transfer): mark what was owed as paid. */
+export async function markCoachPaid(form: FormData) {
+  const me = await requirePerm("pay.manage");
+  const coach = String(form.get("coach") ?? "");
+  if (!isId(coach)) back("error", "Pick a coach.");
+  try {
+    await asUser(me.id, (q) => q("select mark_coach_earnings_paid($1, $2)", [me.orgId, coach]));
+  } catch (e) {
+    back("error", dbMessage(e));
+  }
+  revalidatePath("/owner/pay");
+  back("ok", "Recorded as paid.");
+}

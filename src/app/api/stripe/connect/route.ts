@@ -47,9 +47,15 @@ async function program(me: { id: string; orgId: string | null; perms: string[]; 
   if (!stripeConfigured) return NextResponse.redirect(`${back}?error=${encodeURIComponent("Online payments aren't set up on ProLyt yet")}#payouts`, 303);
   const orgId = me.orgId;
   const accountId = await asService(async (q) => {
-    const [o] = await q<{ stripe_account_id: string | null; name: string }>("select stripe_account_id, name from orgs where id = $1", [orgId]);
+    const [o] = await q<{ stripe_account_id: string | null; name: string; payment_model: string }>("select stripe_account_id, name, payment_model from orgs where id = $1", [orgId]);
     if (o.stripe_account_id) return o.stripe_account_id;
-    const acct = await stripe().accounts.create({
+    // A program paid directly is the seller, so it gets its own full Stripe account (Standard): its own dashboard, EIN, bank
+    // account, disputes and nonprofit rates. The older platform flow keeps the Express account that only receives transfers.
+    const acct = await stripe().accounts.create(o.payment_model === "direct" ? {
+      type: "standard", country: "US", email: me.email ?? undefined,
+      business_profile: { name: o.name, product_description: "Youth athletic training and events" },
+      metadata: { org_id: orgId, kind: "program" },
+    } : {
       type: "express", country: "US", email: me.email ?? undefined,
       capabilities: { transfers: { requested: true } },
       business_profile: { name: o.name, product_description: "Youth athletic training and events" },

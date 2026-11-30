@@ -35,6 +35,8 @@ const checkout = async () => {
 
 beforeAll(async () => {
   db = await makeDb();
+  // These checks are about the line items, which are the same either way; the platform flow needs no Stripe account of its own.
+  await db.query("update orgs set payment_model = 'platform' where id = $1", [ORG]);
   for (const u of [PARENT, OWNER, COACH]) await addUser(db, u);
   await db.query("insert into org_members (org_id, user_id, role) values ($1,$2,'owner'), ($1,$3,'coach'), ($1,$4,'guardian')", [ORG, OWNER, COACH, PARENT]);
   kid = (await db.query<{ id: string }>("insert into athletes (first_name,last_name,birth_date) values ('Reg','Fee','2012-01-15') returning id")).rows[0].id;
