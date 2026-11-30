@@ -25,9 +25,9 @@ export function ConnectForm({ athletes, plans, policy = null, program = "the pro
         </select>
       </div>
       <div>
-        <label htmlFor="c-plan" className="mb-1.5 block text-sm text-soft">Package</label>
+        <label htmlFor="c-plan" className="mb-1.5 block text-sm text-soft">Membership</label>
         <select id="c-plan" name="plan" defaultValue={v.plan ?? ""} onChange={(e) => setPlan(e.target.value)} className={input}>
-          <option value="">Free for now (choose later)</option>
+          {plans.length ? <option value="">Choose a membership…</option> : <option value="">No membership needed</option>}
           {plans.map((p) => <option key={p.id} value={p.id}>{p.name} · ${p.price_cents / 100}/mo</option>)}
         </select>
       </div>

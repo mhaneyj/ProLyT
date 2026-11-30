@@ -154,7 +154,7 @@ export function Wizard({ athlete, first, initial, next, program, age }: { athlet
           ) : (<>
             <p className={sub}>{program} groups athletes by age, so we check one document for every athlete. Take a photo of {first}&apos;s birth certificate, passport, ID or a school record that shows the birth date.</p>
             <div className="rounded-xl border border-line bg-panel p-3"><AgeCheckUpload athlete={athlete} first={first} onDone={() => setSent(true)} /></div>
-            <p className="text-xs text-muted">No document handy? Tap Next and bring it to the free evaluation instead. Coaches can verify it there.</p>
+            <p className="text-xs text-muted">No document handy? Tap Next and bring it to your first session instead. Coaches can verify it there.</p>
           </>)}
         </>) : null}
 

@@ -40,6 +40,13 @@ const schema = z.object({
   late_fee: z.string().optional(),
 });
 
+/** Programs with memberships have no free tier: the family must pick one to register. Checked on the server. */
+async function requirePlan(q: <T>(sql: string, p?: unknown[]) => Promise<T[]>, orgId: string, plan: string | undefined) {
+  if (plan) return;
+  const [n] = await q<{ n: number }>("select count(*)::int n from plans where org_id = $1 and active", [orgId]);
+  if ((n?.n ?? 0) > 0) throw new Error("Pick a membership to finish registering.");
+}
+
 /** If the program has a late fee and the family picked a paid package, they must tick the box. Checked on the server. */
 async function requireLateFee(q: <T>(sql: string, p?: unknown[]) => Promise<T[]>, orgId: string, plan: string | undefined, ticked: string | undefined) {
   if (!plan) return;
@@ -92,6 +99,7 @@ async function register(form: FormData): Promise<RegisterState | void> {
       const [org] = await q<{ id: string; app: boolean }>("select id, application_enabled app from orgs where slug = $1", [slug]);
       if (!org) throw new Error("Program not found");
       wantsApp = org.app;
+      await requirePlan(q, org.id, d.plan || undefined);
       await requireCommitment(q, org.id, d.commit);
       await requireLateFee(q, org.id, d.plan || undefined, d.late_fee);
       const [r] = await q<{ id: string }>(
@@ -152,6 +160,7 @@ export async function connectAthlete(prev: RegisterState, form: FormData): Promi
       const [org] = await q<{ id: string; app: boolean }>("select id, application_enabled app from orgs where slug = $1", [await currentOrgSlug()]);
       if (!org) throw new Error("Program not found");
       wantsApp = org.app && !(await q("select 1 from athlete_applications where athlete_id = $1 and org_id = $2 and completed_at is not null", [d.athlete, org.id])).length;
+      await requirePlan(q, org.id, d.plan || undefined);
       await requireCommitment(q, org.id, d.commit);
       await requireLateFee(q, org.id, d.plan || undefined, d.late_fee);
       await q("select connect_athlete($1, $2, $3, $4, $5)", [org.id, d.athlete, d.plan || null, d.signer, d.media === "on"]);

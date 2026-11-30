@@ -37,7 +37,7 @@ export function RegisterForm({ plans, stripe, sports = ["football"], policy = nu
   const [sport, setSport] = useState(sports[0]);
   const [state, action, pending] = useActionState<RegisterState, FormData>(registerAthlete, {});
   const [birth, setBirth] = useState(state.values?.birth ?? "");
-  const [plan, setPlan] = useState(state.values?.plan ?? ""); // "" = free for now
+  const [plan, setPlan] = useState(state.values?.plan ?? ""); // "" until the family picks a membership
   const young = under13(birth);
   const v = state.values ?? {};
 
@@ -67,16 +67,9 @@ export function RegisterForm({ plans, stripe, sports = ["football"], policy = nu
       </fieldset>
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 font-cond text-[15px] font-extrabold uppercase tracking-[2px] text-soft">2 · Package</legend>
+        <legend className="mb-2 font-cond text-[15px] font-extrabold uppercase tracking-[2px] text-soft">2 · Choose your membership</legend>
         <input type="hidden" name="plan" value={plan} />
-        <label className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border px-4 ${plan === "" ? "border-2 border-gold bg-gold/5" : "border-line bg-panel"}`}>
-          <input type="radio" value="" checked={plan === ""} onChange={() => setPlan("")} className="size-5 accent-[var(--color-gold)]" />
-          <span className="flex-1">
-            <span className="block font-semibold">Free for now</span>
-            <span className="block text-xs text-muted">Try the app. Choose a package anytime from your home screen.</span>
-          </span>
-          <span className="tabular font-display text-2xl">$0</span>
-        </label>
+        {plans.length === 0 ? <p className="rounded-lg border border-line p-3 text-sm text-soft">This program has no paid membership. You can register now.</p> : null}
         {plans.map((p) => (
           <label key={p.id} className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border px-4 ${plan === p.id ? "border-2 border-gold bg-gold/5" : "border-line bg-panel"}`}>
             <input type="radio" value={p.id} checked={plan === p.id} onChange={() => setPlan(p.id)} className="size-5 accent-[var(--color-gold)]" />
@@ -127,8 +120,8 @@ export function RegisterForm({ plans, stripe, sports = ["football"], policy = nu
       </fieldset>
 
       {state.error ? <div role="alert" className="rounded-lg border border-bad p-3 text-sm text-cream">{state.error}</div> : null}
-      <button disabled={pending} className="min-h-14 w-full rounded-md bg-gold font-cond text-[19px] font-extrabold uppercase tracking-[2px] text-on-gold disabled:opacity-60">
-        {pending ? "Saving…" : stripe && plan ? "Continue to payment" : "Register"}
+      <button disabled={pending || (plans.length > 0 && !plan)} className="min-h-14 w-full rounded-md bg-gold font-cond text-[19px] font-extrabold uppercase tracking-[2px] text-on-gold disabled:opacity-60">
+        {pending ? "Saving…" : plans.length && !plan ? "Pick a membership first" : stripe && plan ? "Continue to payment" : "Register"}
       </button>
     </form>
   );
