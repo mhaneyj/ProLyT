@@ -16,7 +16,7 @@ export const metadata = { title: "Register an athlete" };
 
 export default async function Register() {
   const me = await getMe();
-  if (!me) redirect("/login");
+  if (!me) redirect("/login?next=/register");
   const brand = await brandBySlug(await currentOrgSlug());
   if (!brand) {
     return (

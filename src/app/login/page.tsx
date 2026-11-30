@@ -112,6 +112,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   const next = safeNext(sp.next);
   // Already signed in (e.g. a second tap finished after the first): skip the form.
   if (!isDemo && (await getMe())) redirect(next || "/home");
+  const joining = next.startsWith("/register"); // arrived from a Register button: this is sign-up, not sign-in
   const brand = await brandBySlug(await currentOrgSlug());
   const sentTo = sp.sent ? ((await cookies()).get(EMAIL_COOKIE)?.value ?? "") : undefined;
   const primaryBtn = "inline-flex min-h-12 w-full items-center justify-center rounded-md bg-gold px-4 font-cond text-[18px] font-extrabold uppercase tracking-[2px] text-on-gold hover:bg-gold-hover";
@@ -121,8 +122,10 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
       {brand ? <ProgramLogo brand={brand} size={80} /> : <ProLytMark className="text-4xl" />}
       <div>
         <Kicker>{brand ? brand.name : "ProLyt"}</Kicker>
-        <h1 className="mt-1 font-display text-[40px] uppercase leading-none">{sentTo !== undefined ? "Enter your code" : "Sign in"}</h1>
-        {sentTo === undefined && !isDemo ? <p className="mt-2 text-sm text-soft">Families, coaches and staff all sign in here. New? Same thing: we&apos;ll set you up.</p> : null}
+        <h1 className="mt-1 font-display text-[40px] uppercase leading-none">{sentTo !== undefined ? "Enter your code" : joining ? "Create your account" : "Sign in"}</h1>
+        {sentTo === undefined && !isDemo ? (joining
+          ? <p className="mt-2 text-sm text-soft">Step 1 of registration: your email. We send you a 6-digit code, no password needed. Then you&apos;ll add your athlete. Already have an account? Use the same email.</p>
+          : <p className="mt-2 text-sm text-soft">Families, coaches and staff all sign in here. New? Same thing: we&apos;ll set you up.</p>) : null}
       </div>
 
       {isDemo ? (
@@ -156,7 +159,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
             )}
             <label htmlFor="code" className="text-sm text-soft">Code</label>
             <CodeInput className={`${input} tabular text-center font-display text-3xl tracking-[10px]`} />
-            <SubmitButton busy="Signing in…" className={primaryBtn}>Sign in</SubmitButton>
+            <SubmitButton busy="Signing in…" className={primaryBtn}>{joining ? "Continue to registration" : "Sign in"}</SubmitButton>
           </form>
           <form action={startOver} className="text-center">
             <button className="min-h-11 text-sm text-muted hover:text-cream">Wrong email or no code? Send a new one</button>
@@ -178,7 +181,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
             {next ? <input type="hidden" name="next" value={next} /> : null}
             <label htmlFor="email" className="sr-only">Email</label>
             <input id="email" name="email" type="email" autoComplete="username email" required placeholder="you@email.com" aria-label="Email" className={input} />
-            <SubmitButton busy="Sending…" formAction={sendCode} className={primaryBtn}>Email me a code</SubmitButton>
+            <SubmitButton busy="Sending…" formAction={sendCode} className={primaryBtn}>{joining ? "Email me a code to start" : "Email me a code"}</SubmitButton>
             <details className="group">
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-center text-sm text-muted hover:text-cream">Use a password instead</summary>
               <div className="mt-2 flex flex-col gap-3">
