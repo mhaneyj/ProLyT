@@ -10,7 +10,7 @@ create table if not exists program_policy_versions (
 alter table program_policy_versions enable row level security;
 drop policy if exists policy_versions_read on program_policy_versions;
 create policy policy_versions_read on program_policy_versions for select using (has_perm(org_id, 'roster.manage') or exists (
-  select 1 from consents c where c.org_id = program_policy_versions.org_id and c.version = program_policy_versions.version and c.kind = 'commitment' and is_family(c.athlete_id)));
+  select 1 from consents c where c.org_id = program_policy_versions.org_id and c.version = program_policy_versions.version and c.kind::text = 'commitment' and is_family(c.athlete_id)));
 grant select on program_policy_versions to authenticated;
 
 create or replace function policy_version(p_text text) returns text language sql immutable as $$ select 'p-' || left(md5(p_text), 10) $$;

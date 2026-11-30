@@ -31,9 +31,9 @@ returns table (org_id uuid, media boolean, promo boolean, sms boolean, phone tex
 language sql stable security definer set search_path = public as $$
   select pa.org_id,
     exists (select 1 from consents c where c.athlete_id = pa.athlete_id and c.org_id = pa.org_id and c.kind = 'media_release' and c.revoked_at is null),
-    exists (select 1 from consents c where c.athlete_id = pa.athlete_id and c.org_id = pa.org_id and c.kind = 'promo_release' and c.revoked_at is null),
-    exists (select 1 from consents c where c.athlete_id = pa.athlete_id and c.org_id = pa.org_id and c.kind = 'sms_opt_in' and c.revoked_at is null),
-    (select c.detail from consents c where c.athlete_id = pa.athlete_id and c.org_id = pa.org_id and c.kind = 'sms_opt_in' and c.revoked_at is null order by c.signed_at desc limit 1)
+    exists (select 1 from consents c where c.athlete_id = pa.athlete_id and c.org_id = pa.org_id and c.kind::text = 'promo_release' and c.revoked_at is null),
+    exists (select 1 from consents c where c.athlete_id = pa.athlete_id and c.org_id = pa.org_id and c.kind::text = 'sms_opt_in' and c.revoked_at is null),
+    (select c.detail from consents c where c.athlete_id = pa.athlete_id and c.org_id = pa.org_id and c.kind::text = 'sms_opt_in' and c.revoked_at is null order by c.signed_at desc limit 1)
   from program_athletes pa where pa.athlete_id = p_athlete and pa.status = 'active' and is_family(p_athlete)
 $$;
 grant execute on function set_optional_consents(uuid, uuid, boolean, boolean, boolean, text, text), optional_consents(uuid) to authenticated;
