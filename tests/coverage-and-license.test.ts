@@ -62,9 +62,19 @@ describe("one coverage model: an athlete or a team", () => {
 
 describe("season fee", () => {
   it("only a ProLyt admin can create one, and it is marked paid once", async () => {
-    await expect(as(db, OWNER, () => db.query("select create_org_license($1,'2026 season',50000,null)", [ORG]))).rejects.toThrow(/admins only/);
+    await expect(as(db, OWNER, () => db.query("select create_org_license($1,'2026 season',49000,0,null,null)", [ORG]))).rejects.toThrow(/admins only/);
     const id = (await db.query<{ id: string }>("insert into org_licenses (org_id, season, amount_cents) values ($1,'2026 season',50000) returning id", [ORG])).rows[0].id;
     expect((await db.query<{ ok: boolean }>("select complete_org_license($1,'cs_1') ok", [id])).rows[0].ok).toBe(true);
     expect((await db.query<{ ok: boolean }>("select complete_org_license($1,'cs_1') ok", [id])).rows[0].ok).toBe(false);
+  });
+  it("a discount lowers what is due, needs a reason, and a full discount is a comp", async () => {
+    await db.query("insert into platform_admins (user_id) values ($1)", [OWNER]);
+    await expect(as(db, OWNER, () => db.query("select create_org_license($1,'2027',49000,24500,'',null)", [ORG]))).rejects.toThrow(/reason/);
+    await expect(as(db, OWNER, () => db.query("select create_org_license($1,'2027',49000,60000,'x y',null)", [ORG]))).rejects.toThrow(/more than/);
+    const id = (await as(db, OWNER, () => db.query<{ id: string }>("select create_org_license($1,'2027',49000,24500,'Founding school',null) id", [ORG]))).rows[0].id;
+    const r = (await db.query<{ amount_cents: number; list_price_cents: number; status: string }>("select amount_cents, list_price_cents, status from org_licenses where id=$1", [id])).rows[0];
+    expect([r.list_price_cents, r.amount_cents, r.status]).toEqual([49000, 24500, "due"]);
+    const comp = (await as(db, OWNER, () => db.query<{ id: string }>("select create_org_license($1,'2028',49000,49000,'Launch partner',null) id", [ORG]))).rows[0].id;
+    expect((await db.query<{ status: string }>("select status from org_licenses where id=$1", [comp])).rows[0].status).toBe("paid");
   });
 });

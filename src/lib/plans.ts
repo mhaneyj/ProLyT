@@ -30,3 +30,6 @@ export const PLUS_LINES: { label: string; detail: string; free: boolean }[] = [
   { label: "Upload video for your athletes", detail: "Game film and highlights straight from your phone, even if your program's plan doesn't include uploads.", free: false },
   { label: "Covers every athlete in your family", detail: "One subscription, no charge per kid.", free: false },
 ];
+
+/** Season fee for a school or club program, billed once per season. Athletes in the program pay nothing. */
+export const SEASON_FEE_CENTS = Number(process.env.SEASON_FEE_CENTS ?? 49000);
