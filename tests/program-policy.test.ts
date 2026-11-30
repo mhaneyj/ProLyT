@@ -19,11 +19,11 @@ beforeAll(async () => {
 });
 
 describe("program commitment policy", () => {
-  it("Game-Fit Loomis ships with the coaches' commitment text and the enrollment packet", async () => {
+  it("Game-Fit Loomis ships with the coaches' commitment text (no PDF packet)", async () => {
     const o = (await db.query<{ commitment_title: string; commitment_text: string; packet_url: string }>("select commitment_title, commitment_text, packet_url from orgs where id=$1", [ORG])).rows[0];
     expect(o.commitment_text).toMatch(/not permitted to miss Game-Fit practices or tournaments/);
     expect(o.commitment_text).toMatch(/#teamgamefit/);
-    expect(o.packet_url).toBe("/docs/game-fit-enrollment-packet.pdf");
+    expect(o.packet_url).toBeNull(); // the paper packet PDF was retired for the digital application
     expect((await db.query("select 1 from program_policy_versions where org_id=$1", [ORG])).rows).toHaveLength(1);
   });
   it("only the owner can change it; clearing it turns it off", async () => {

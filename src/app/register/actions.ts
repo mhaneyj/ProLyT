@@ -85,11 +85,13 @@ async function register(form: FormData): Promise<RegisterState | void> {
   if (smsProblem) return { error: smsProblem };
 
   let athleteId: string;
+  let wantsApp = false;
   try {
     athleteId = await asUser(me.id, async (q) => {
       const slug = await currentOrgSlug();
-      const [org] = await q<{ id: string }>("select id from orgs where slug = $1", [slug]);
+      const [org] = await q<{ id: string; app: boolean }>("select id, application_enabled app from orgs where slug = $1", [slug]);
       if (!org) throw new Error("Program not found");
+      wantsApp = org.app;
       await requireCommitment(q, org.id, d.commit);
       await requireLateFee(q, org.id, d.plan || undefined, d.late_fee);
       const [r] = await q<{ id: string }>(
@@ -109,11 +111,12 @@ async function register(form: FormData): Promise<RegisterState | void> {
   }
 
   revalidatePath("/", "layout"); // new program membership changes the header and menu
-  if (stripeConfigured && me.features.payments && d.plan) redirect(`/api/stripe/checkout?athlete_id=${athleteId}`);
   // Show the new athlete on home, with a welcome
   (await cookies()).set(KID_COOKIE, athleteId, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 });
   await track("athlete_added", { userId: me.id, orgId: me.orgId, props: { via: "program" } });
-  redirect("/family?welcome=1");
+  const after = stripeConfigured && me.features.payments && d.plan ? `/api/stripe/checkout?athlete_id=${athleteId}` : "/family?welcome=1";
+  // Programs with a digital application send the family there next, then on to payment or home.
+  redirect(wantsApp ? `/register/application?athlete=${athleteId}&next=${encodeURIComponent(after)}` : after);
 }
 
 const connectSchema = z.object({
@@ -143,10 +146,12 @@ export async function connectAthlete(prev: RegisterState, form: FormData): Promi
   const d = parsed.data;
   const smsProblem = textOptInProblem(d.sms, d.sms_phone);
   if (smsProblem) return { error: smsProblem, values };
+  let wantsApp = false;
   try {
     await asUser(me.id, async (q) => {
-      const [org] = await q<{ id: string }>("select id from orgs where slug = $1", [await currentOrgSlug()]);
+      const [org] = await q<{ id: string; app: boolean }>("select id, application_enabled app from orgs where slug = $1", [await currentOrgSlug()]);
       if (!org) throw new Error("Program not found");
+      wantsApp = org.app && !(await q("select 1 from athlete_applications where athlete_id = $1 and org_id = $2 and completed_at is not null", [d.athlete, org.id])).length;
       await requireCommitment(q, org.id, d.commit);
       await requireLateFee(q, org.id, d.plan || undefined, d.late_fee);
       await q("select connect_athlete($1, $2, $3, $4, $5)", [org.id, d.athlete, d.plan || null, d.signer, d.media === "on"]);
@@ -164,7 +169,7 @@ export async function connectAthlete(prev: RegisterState, form: FormData): Promi
     return { error: dbMessage(e), values };
   }
   revalidatePath("/", "layout");
-  if (stripeConfigured && me.features.payments && d.plan) redirect(`/api/stripe/checkout?athlete_id=${d.athlete}`);
   (await cookies()).set(KID_COOKIE, d.athlete, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 });
-  redirect("/family?connected=1");
+  const after = stripeConfigured && me.features.payments && d.plan ? `/api/stripe/checkout?athlete_id=${d.athlete}` : "/family?welcome=1";
+  redirect(wantsApp ? `/register/application?athlete=${d.athlete}&next=${encodeURIComponent(after)}` : stripeConfigured && me.features.payments && d.plan ? after : "/family?connected=1");
 }

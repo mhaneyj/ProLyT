@@ -2,6 +2,7 @@
 import { PolicyBlock, type Policy } from "./policy";
 import { OptionalConsents } from "./optional-consents";
 import { GuardianContact, LateFeeBox } from "./contact-fee";
+import { ReadFirst } from "./agreements";
 import { useActionState, useState } from "react";
 import Link from "next/link";
 import { registerAthlete, type RegisterState } from "./actions";
@@ -104,13 +105,14 @@ export function RegisterForm({ plans, stripe, sports = ["football"], policy = nu
 
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-2 font-cond text-[15px] font-extrabold uppercase tracking-[2px] text-soft">4 · Agreements</legend>
+        <ReadFirst program={program} hasCommitment={!!policy} hasFees={regFeeCents > 0 || lateFeeCents > 0 || plans.length > 0} />
         <label className="flex gap-3 text-sm text-soft">
           <input type="checkbox" name="agree" defaultChecked={v.agree === "on"} className="mt-0.5 size-5 flex-none accent-[var(--color-gold)]" />
-          <span>I agree to the <Link href="/legal/participation" target="_blank" className="underline">participation terms</Link>, <Link href="/legal/waiver" target="_blank" className="underline">liability waiver</Link> and <Link href="/legal/privacy" target="_blank" className="underline">family privacy notice</Link>.</span>
+          <span>I have read and agree to the participation terms, liability waiver and family privacy notice{plans.length || regFeeCents || lateFeeCents ? ", and the fees and billing terms" : ""}.</span>
         </label>
         <label className="flex gap-3 text-sm text-soft">
           <input type="checkbox" name="media" defaultChecked={v.media === "on"} className="mt-0.5 size-5 flex-none accent-[var(--color-gold)]" />
-          <span>Optional: coaches may photograph and film my athlete for training and program use. Nothing is posted publicly without my approval each time.</span>
+          <span>Optional: coaches may photograph and film my athlete for training and program use. Nothing is posted publicly without my approval each time. <Link href="/legal/media" target="_blank" className="underline">Read the photo permission</Link>.</span>
         </label>
         <OptionalConsents program={program} id="sms_phone" values={v} />
         {lateFeeCents > 0 && plan ? <LateFeeBox cents={lateFeeCents} values={v} /> : null}

@@ -3,13 +3,14 @@ import Link from "next/link";
 import { useActionState, useState } from "react";
 import { connectAthlete, type RegisterState } from "./actions";
 import { PolicyBlock, type Policy } from "./policy";
+import { ReadFirst } from "./agreements";
 import { OptionalConsents } from "./optional-consents";
 import { GuardianContact, LateFeeBox } from "./contact-fee";
 
 type Plan = { id: string; name: string; price_cents: number };
 const input = "min-h-12 w-full rounded-md border border-[#333] bg-[#111] px-3 text-cream";
 
-export function ConnectForm({ athletes, plans, policy = null, program = "the program", lateFeeCents = 0 }: { athletes: { id: string; first_name: string; last_name: string; programs: string | null }[]; plans: Plan[]; policy?: Policy | null; program?: string; lateFeeCents?: number }) {
+export function ConnectForm({ athletes, plans, policy = null, program = "the program", lateFeeCents = 0, regFeeCents = 0 }: { athletes: { id: string; first_name: string; last_name: string; programs: string | null }[]; plans: Plan[]; policy?: Policy | null; program?: string; lateFeeCents?: number; regFeeCents?: number }) {
   const [state, action, pending] = useActionState<RegisterState, FormData>(connectAthlete, {});
   const v = state.values ?? {};
   const [plan, setPlan] = useState(v.plan ?? "");
@@ -30,13 +31,14 @@ export function ConnectForm({ athletes, plans, policy = null, program = "the pro
           {plans.map((p) => <option key={p.id} value={p.id}>{p.name} · ${p.price_cents / 100}/mo</option>)}
         </select>
       </div>
+      <ReadFirst program={program} hasCommitment={!!policy} hasFees={regFeeCents > 0 || lateFeeCents > 0 || plans.length > 0} />
       <label className="flex gap-3 text-sm text-soft">
         <input type="checkbox" name="agree" defaultChecked={v.agree === "on"} className="mt-0.5 size-5 flex-none accent-[var(--color-gold)]" />
-        <span>I agree to this program&apos;s <Link href="/legal/participation" target="_blank" className="underline">participation terms</Link> and <Link href="/legal/waiver" target="_blank" className="underline">waiver</Link>, and to share my athlete&apos;s profile and results with them.</span>
+        <span>I have read and agree to this program&apos;s participation terms and waiver, and to share my athlete&apos;s profile and results with them.</span>
       </label>
       <label className="flex gap-3 text-sm text-soft">
         <input type="checkbox" name="media" defaultChecked={v.media === "on"} className="mt-0.5 size-5 flex-none accent-[var(--color-gold)]" />
-        <span>Optional: coaches may photograph and film my athlete for training.</span>
+        <span>Optional: coaches may photograph and film my athlete for training. <Link href="/legal/media" target="_blank" className="underline">Read the photo permission</Link>.</span>
       </label>
       {lateFeeCents > 0 && plan ? <LateFeeBox cents={lateFeeCents} values={v} id="c-late-fee" /> : null}
       <details className="rounded-lg border border-line px-3 py-2 text-sm text-soft">

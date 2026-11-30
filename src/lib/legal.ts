@@ -122,4 +122,39 @@ export const LEGAL: Record<string, LegalDoc> = {
       ] },
     ],
   },
+  fees: {
+    title: "Fees and billing terms",
+    intro: "How {program} charges for memberships. Your package, price and any fees are shown to you before you pay. Working draft for the program's attorney to review.",
+    sections: [
+      { h: "Monthly membership", p: [
+        "Memberships are billed monthly and automatically to the card you give at checkout. Billing is handled by Stripe; {program} and ProLyt never see your full card number.",
+        "Your membership continues each month until you cancel it. You can ask to cancel at any time by contacting {program}; ask {contact}.",
+      ] },
+      { h: "Registration fee", p: [
+        "If {program} charges a one-time registration fee, it is shown at checkout and added to your first payment only. It is not charged again.",
+      ] },
+      { h: "Late payment fee", p: [
+        "If {program} has a late payment fee, the amount is shown on the registration form before you agree. Overdue or unpaid balances may be subject to that fee after the due date has passed. The program applies the fee; it is not charged automatically by the app.",
+      ] },
+      { h: "Card fees and refunds", p: [
+        "Card processing fees are the program's cost and are not added to your price unless the checkout page shows them.",
+        "Questions about a charge or a refund go to {program} first: {contact}.",
+      ] },
+    ],
+  },
+  media: {
+    title: "Photo and video permission",
+    intro: "This explains the two optional photo and video choices on the registration form. Both are optional. Declining does not affect your athlete's place in the program.",
+    sections: [
+      { h: "Training use", p: [
+        "If you say yes, coaches may photograph and film your athlete at sessions, camps and events to coach technique and show progress to your family. Nothing is posted publicly by the program without your approval each time.",
+      ] },
+      { h: "Promotional use", p: [
+        "A separate, optional choice. If you say yes, {program} may use photos, video and your athlete's name to promote the program. If you say no, they will not.",
+      ] },
+      { h: "Changing your mind", p: [
+        "You can withdraw either permission at any time under Programs in the app. Withdrawing stops future use; it cannot undo material already shared with your approval.",
+      ] },
+    ],
+  },
 };

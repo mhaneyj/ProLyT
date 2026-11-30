@@ -67,6 +67,11 @@ export default async function AthleteProfile({ params, searchParams }: { params:
       where n.athlete_id = $1 order by n.created_at desc limit 1`, [id]))[0],
   }));
 
+  // The program's digital application: finished, started, or not offered. Row-level security limits who can see it.
+  const app = (await asUser(me.id, (q) => q<{ done: boolean }>(`
+    select (aa.completed_at is not null) done from orgs o join program_athletes pa on pa.org_id = o.id and pa.athlete_id = $1 and pa.status = 'active'
+    left join athlete_applications aa on aa.athlete_id = pa.athlete_id and aa.org_id = o.id
+    where o.application_enabled and (aa.athlete_id is not null or is_family($1)) order by aa.completed_at nulls last limit 1`, [id])))[0] ?? null;
   const isStaff = me.roles.includes("coach") || me.roles.includes("owner");
   const pc = await loadPlayerCard(me.id, a.id);
   const age = ageOn(a.birth_date);
@@ -152,6 +157,13 @@ export default async function AthleteProfile({ params, searchParams }: { params:
         <Link href={`/a/${a.id}`} className="flex min-h-12 items-center justify-between rounded-xl border border-line px-4 text-sm hover:border-gold">
           <span><span className="font-semibold">Network profile</span> <span className="text-muted">· posts, followers, what members see</span></span>
           <span aria-hidden="true" className="text-gold">→</span>
+        </Link>
+      ) : null}
+
+      {app && (app.done || a.family) ? (
+        <Link href={`/athlete/${a.id}/application`} className="flex min-h-12 items-center justify-between rounded-xl border border-line px-4 text-sm hover:border-gold">
+          <span><span className="font-semibold">Player application</span> <span className="text-muted">· {app.done ? "goals, position, what to level up" : "not finished yet, takes 2 minutes"}</span></span>
+          <span aria-hidden="true" className="text-gold">{app.done ? "→" : "Finish →"}</span>
         </Link>
       ) : null}
 

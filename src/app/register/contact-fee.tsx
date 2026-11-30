@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 const input = "min-h-12 w-full rounded-md border border-[#333] bg-[#111] px-3 text-cream";
 const label = "mb-1.5 block text-sm text-soft";
 
@@ -29,7 +30,7 @@ export function LateFeeBox({ cents, values, id = "late_fee" }: { cents: number; 
   return (
     <label className="flex gap-3 rounded-lg border border-line p-3 text-sm text-soft">
       <input id={id} type="checkbox" name="late_fee" defaultChecked={values.late_fee === "on"} className="mt-0.5 size-5 flex-none accent-[var(--color-gold)]" />
-      <span>I understand that any overdue or unpaid balances will be subject to a late payment fee of ${dollars} after the due date has passed.</span>
+      <span>I understand that any overdue or unpaid balances will be subject to a late payment fee of ${dollars} after the due date has passed. <Link href="/legal/fees" target="_blank" className="underline">Read the fees and billing terms</Link>.</span>
     </label>
   );
 }
