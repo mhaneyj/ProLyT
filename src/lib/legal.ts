@@ -3,12 +3,12 @@
 
 export type LegalDoc = { title: string; intro: string; sections: { h: string; p?: string[]; list?: string[] }[] };
 
-export const LEGAL_UPDATED = "November 10, 2026";
+export const LEGAL_UPDATED = "November 29, 2026";
 
 export const LEGAL: Record<string, LegalDoc> = {
   privacy: {
     title: "Family privacy notice",
-    intro: "{program} uses ProLyt to run schedules, results, film, messages and events. This notice explains what we collect about your family, who can see it, and the choices you have. We never sell your information and we show no ads.",
+    intro: "{operator} runs {program} and uses ProLyt to run schedules, results, film, messages and events. This notice explains what we collect about your family, who can see it, and the choices you have. We never sell your information and we show no ads.",
     sections: [
       { h: "What we collect", list: [
         "Parent or guardian: your name, email, and the password or passkey you choose.",
@@ -60,7 +60,7 @@ export const LEGAL: Record<string, LegalDoc> = {
 
   participation: {
     title: "Participation terms",
-    intro: "These terms are between your family and {program}, which uses ProLyt to run the program. By registering an athlete, you agree to them.",
+    intro: "These terms are between your family and {operator}, which runs {program} and uses ProLyt to run the program. By registering an athlete, you agree to them.",
     sections: [
       { h: "Registration", list: [
         "Give accurate information, especially the athlete's birth date and graduation year. Divisions and events rely on them.",
@@ -109,7 +109,7 @@ export const LEGAL: Record<string, LegalDoc> = {
         "I understand these risks and choose to let my athlete take part in {program}'s sessions, camps and events. I will make sure my athlete follows coaches' instructions and safety rules and uses proper equipment.",
       ] },
       { h: "Release", p: [
-        "To the fullest extent the law allows, I release and agree not to sue {program}, its coaches, staff and volunteers, the facilities it uses, and ProLyt, for injury, illness, loss or damage arising from my athlete's participation, including claims based on ordinary negligence. This release does not cover gross negligence or willful misconduct.",
+        "To the fullest extent the law allows, I release and agree not to sue {operator}, its coaches, staff and volunteers, the facilities it uses, and ProLyt, for injury, illness, loss or damage arising from my athlete's participation, including claims based on ordinary negligence. This release does not cover gross negligence or willful misconduct.",
       ] },
       { h: "Medical care", p: [
         "If my athlete is hurt or ill and I cannot be reached, I authorize the coaches to arrange first aid and emergency medical treatment that a medical professional believes is necessary. I am responsible for the cost of that care.",
@@ -124,7 +124,7 @@ export const LEGAL: Record<string, LegalDoc> = {
   },
   fees: {
     title: "Fees and billing terms",
-    intro: "How {program} charges for memberships. Your package, price and any fees are shown to you before you pay. Working draft for the program's attorney to review.",
+    intro: "How {operator} charges for memberships. Your package, price and any fees are shown to you before you pay. Working draft for the program's attorney to review.",
     sections: [
       { h: "Monthly membership", p: [
         "Memberships are billed monthly and automatically to the card you give at checkout. Billing is handled by Stripe; {program} and ProLyt never see your full card number.",

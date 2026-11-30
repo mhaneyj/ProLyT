@@ -28,7 +28,11 @@ export default async function LegalDoc({ params }: { params: Promise<{ doc: stri
   const hasCommitment = doc !== "commitment" && !!(await commitmentDoc((await currentOrgSlug()) ?? ""));
   const brand = await brandBySlug(await currentOrgSlug());
   const email = process.env.SUPPORT_EMAIL;
-  const fill = (s: string) => s.replaceAll("{program}", brand?.name ?? "your program").replaceAll("{contact}", email ? email : "ask your coach, or use Account in the app");
+  const [org] = brand ? await asService((q) => q<{ legal_name: string | null }>("select legal_name from orgs where id = $1", [brand.id])) : [];
+  const program = brand?.name ?? "your program";
+  // A program that is a "doing business as" name shows the legal entity behind it.
+  const operator = org?.legal_name ? `${org.legal_name}, doing business as ${program}` : program;
+  const fill = (s: string) => s.replaceAll("{operator}", operator).replaceAll("{program}", program).replaceAll("{contact}", email ? email : "ask your coach, or use Account in the app");
   return (
     <main className="mx-auto flex max-w-md flex-col gap-4 px-5 py-6">
       <Link href="/register" className="min-h-11 py-3 text-sm font-semibold">← Back</Link>
