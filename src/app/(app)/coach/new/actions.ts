@@ -19,6 +19,7 @@ const schema = z.object({
   coach: z.union([z.guid(), z.literal("")]).optional(),
   capacity: z.union([z.literal(""), z.coerce.number().int().min(1, "Spots must be at least 1").max(500)]).optional(),
   price: z.union([z.literal(""), z.coerce.number().min(0).max(5000)]).optional(),
+  plan: z.union([z.guid(), z.literal("")]).optional(),
   weeks: z.coerce.number().int().min(1).max(26),
 });
 
@@ -32,10 +33,10 @@ export async function createSession(_: NewSessionState, form: FormData): Promise
   try {
     await asUser(me.id, (q) =>
       q(
-        `select create_sessions($1, $2::session_kind, $3, $4, ($5::timestamp at time zone '${TZ}'), $6, $7, $8, $9, $10, $11)`,
+        `select create_sessions($1, $2::session_kind, $3, $4, ($5::timestamp at time zone '${TZ}'), $6, $7, $8, $9, $10, $11, $12)`,
         [me.orgId, PROGRAMS[d.program].kind, d.program, d.title, `${d.date} ${d.time}`, d.minutes, d.location ?? null,
           coach, d.capacity === "" || d.capacity === undefined ? null : d.capacity,
-          d.price === "" || d.price === undefined ? null : Math.round(Number(d.price) * 100), d.weeks],
+          d.price === "" || d.price === undefined ? null : Math.round(Number(d.price) * 100), d.weeks, d.plan || null],
       ),
     );
   } catch (e) {

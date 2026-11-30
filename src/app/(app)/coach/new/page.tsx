@@ -21,12 +21,13 @@ export default async function NewSession() {
       where m.org_id = $1 and m.role in ('coach', 'owner') order by m.user_id`, [me.orgId]),
   );
   const places = await asUser(me.id, (q) => q<Location>("select id, name, kind, address, weekdays::int[] weekdays, notes from program_locations where org_id = $1 and active order by sort, name", [me.orgId]));
+  const plans = isOwner ? await asUser(me.id, (q) => q<{ id: string; name: string }>("select id, name from plans where org_id = $1 and active order by sort, price_cents", [me.orgId])) : [];
   const today = new Date().toLocaleDateString("en-CA", { timeZone: TZ });
   return (
     <>
       <Link href="/coach" className="inline-flex min-h-11 items-center text-sm font-semibold">← Today</Link>
       <Title sub="Families in your program see it on their schedule right away.">New session</Title>
-      <NewSessionForm programs={programOptions} coaches={coaches.sort((a, b) => a.name.localeCompare(b.name))} me={me.id} isOwner={isOwner} today={today} places={places} />
+      <NewSessionForm programs={programOptions} coaches={coaches.sort((a, b) => a.name.localeCompare(b.name))} me={me.id} isOwner={isOwner} today={today} places={places} plans={plans} />
     </>
   );
 }

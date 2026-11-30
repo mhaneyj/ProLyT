@@ -7,8 +7,8 @@ const input = "min-h-12 w-full rounded-md border border-[#333] bg-[#111] px-3 te
 const label = "mb-1.5 block text-sm text-soft";
 const LENGTHS = [[30, "30 min"], [45, "45 min"], [60, "1 hr"], [75, "1 hr 15"], [90, "1 hr 30"], [120, "2 hrs"], [180, "3 hrs"], [240, "4 hrs"]] as const;
 
-export function NewSessionForm({ programs, coaches, me, isOwner, today, places = [] }: {
-  places?: Location[]; programs: { v: string; label: string }[]; coaches: { id: string; name: string }[]; me: string; isOwner: boolean; today: string;
+export function NewSessionForm({ programs, coaches, me, isOwner, today, places = [], plans = [] }: {
+  places?: Location[]; plans?: { id: string; name: string }[]; programs: { v: string; label: string }[]; coaches: { id: string; name: string }[]; me: string; isOwner: boolean; today: string;
 }) {
   const [state, action, pending] = useActionState<NewSessionState, FormData>(createSession, {});
   const v = state.values ?? {};
@@ -73,6 +73,15 @@ export function NewSessionForm({ programs, coaches, me, isOwner, today, places =
           <input id="price" name="price" inputMode="decimal" defaultValue={v.price} placeholder="Free / in package" className={input} />
         </div>
       </div>
+      {isOwner && plans.length ? (
+        <div>
+          <label htmlFor="plan" className={label}>Included in a plan <span className="text-muted">(optional)</span></label>
+          <select id="plan" name="plan" defaultValue={v.plan ?? ""} className={input}>
+            <option value="">No. Everyone pays the price above</option>
+            {plans.map((p) => <option key={p.id} value={p.id}>Free for families on {p.name}</option>)}
+          </select>
+        </div>
+      ) : null}
       <p className="text-xs text-muted">Sessions without a price can be booked by families from their schedule. Paid sessions are booked by you from the session page.</p>
       {state.error ? <div role="alert" className="rounded-lg border border-bad p-3 text-sm text-cream">{state.error}</div> : null}
       <button disabled={pending} className="min-h-14 w-full rounded-md bg-gold font-cond text-[19px] font-extrabold uppercase tracking-[2px] text-on-gold disabled:opacity-60">

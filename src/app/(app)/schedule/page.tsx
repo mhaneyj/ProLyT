@@ -10,7 +10,7 @@ export const metadata = { title: "Schedule" };
 
 type S = {
   id: string; org_id: string; title: string; starts_at: string; ends_at: string; location: string | null;
-  coach: string | null; price_cents: number | null; spots: number | null; booked: string[]; kind: string; week: string;
+  coach: string | null; price_cents: number | null; spots: number | null; booked: string[]; kind: string; week: string; plan_name: string | null; covered: string[];
 };
 type Use = { athlete_id: string; org_id: string; week: string; plan: string; per_week: number | null; booked: number; plan_limit: "allow" | "block" | "charge"; extra_price_cents: number | null };
 type Kid = { id: string; first_name: string; org_id: string };
@@ -25,7 +25,10 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
       select s.id, s.org_id, s.title, s.starts_at, s.ends_at, s.location, p.full_name coach, s.price_cents, coalesce(spots_left_held(s.id), spots_left(s.id)) spots,
         s.kind::text kind, week_start(s.starts_at)::text week,
         coalesce((select array_agg(sa.athlete_id::text) from session_athletes sa
-                  join guardians g on g.athlete_id = sa.athlete_id and g.user_id = $1 where sa.session_id = s.id), '{}') booked
+                  join guardians g on g.athlete_id = sa.athlete_id and g.user_id = $1 where sa.session_id = s.id), '{}') booked,
+        (select name from plans where id = s.plan_id) plan_name,
+        coalesce((select array_agg(m.athlete_id::text) from memberships m join guardians g on g.athlete_id = m.athlete_id and g.user_id = $1
+                  where m.plan_id = s.plan_id and m.status = 'active'), '{}') covered
       from sessions s left join profiles p on p.id = s.coach_id
       where s.starts_at > now() - interval '2 hours' and s.starts_at < now() + interval '21 days'
         and (s.org_id in (select my_org_ids()) or exists (select 1 from session_athletes x where x.session_id = s.id and x.athlete_id in (select my_athlete_ids())))
@@ -139,6 +142,14 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
                   <div className="flex flex-col gap-2">
                     {myKids.map((k) => {
                       const booked = s.booked.includes(k.id);
+                      if (paid && !booked && s.covered.includes(k.id)) return (
+                        <form key={k.id} action={book} className="flex items-center justify-between gap-3">
+                          <input type="hidden" name="session" value={s.id} /><input type="hidden" name="athlete" value={k.id} />
+                          <span className="text-sm text-soft">{k.first_name}<span className="block text-[12px] text-gold">Included in {s.plan_name}</span></span>
+                          <button disabled={s.spots === 0} aria-label={`Book ${k.first_name}, included in ${s.plan_name}`}
+                            className="min-h-11 rounded-md bg-gold px-4 font-cond text-[15px] font-extrabold uppercase tracking-[1.5px] text-on-gold disabled:opacity-40">Book</button>
+                        </form>
+                      );
                       const cr = paid && !booked ? creditFor(s.org_id, s.price_cents!) : undefined;
                       if (cr) return (
                         <form key={k.id} action={bookWithCredit} className="flex items-center justify-between gap-3">
