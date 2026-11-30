@@ -95,7 +95,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             <SectionLabel right={d.payouts.enabled ? <Pill tone="good">{d.direct ? "Payments on" : "Payouts on"}</Pill> : d.payouts.connected ? <Pill tone="warn">Finishing setup</Pill> : <Pill tone="warn">Not set up</Pill>}>{d.direct ? "Take payments" : "Get paid"}</SectionLabel>
             {sp.saved === "payouts" ? <Notice tone="good">Saved. Stripe may take a few minutes to finish checking your details.</Notice> : null}
             {d.direct ? (
-              <p className="text-[13px] text-soft">Families pay your own Stripe account, so the money is yours the moment Stripe releases it. ProLyt takes its {feePercent()} platform fee on each payment, and Stripe's card fees come out of your account. You pay your coaches yourself (payroll or bank transfer) and record it under Coach pay.</p>
+              <p className="text-[13px] text-soft">Families pay your own Stripe account, so the money is yours the moment Stripe releases it. ProLyt takes its {feePercent()} platform fee on each payment, and Stripe&apos;s card fees come out of your account. You pay your coaches yourself (payroll or bank transfer) and record it under Coach pay.</p>
             ) : <p className="text-[13px] text-soft">Families pay through ProLyt. Every Friday we pay your coaches their share, take ProLyt&apos;s {feePercent()} platform fee and Stripe&apos;s card fees (about 2.9% + 30¢ per payment), and send the rest to your bank through Stripe.</p>}
             {!d.payouts.enabled ? (
               <>

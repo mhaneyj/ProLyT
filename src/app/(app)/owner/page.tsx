@@ -110,7 +110,7 @@ export default async function Owner() {
       where om.org_id = $1 and om.role = 'coach' and om.pay_type = 'contractor' and not om.payouts_enabled and (select payment_model from orgs where id = $1) = 'platform'
       union all
       select case when o.payment_model = 'direct' then 'Set up your Stripe account to take payments' else 'Set up payouts to get paid' end,
-             case when o.payment_model = 'direct' then 'Settings → Take payments. Families can\'t pay until your Stripe account is ready.' else 'Settings → Get paid. Family payments wait until your bank is connected.' end
+             case when o.payment_model = 'direct' then 'Settings → Take payments. Families cannot pay until your Stripe account is ready.' else 'Settings → Get paid. Family payments wait until your bank is connected.' end
       from orgs o where o.id = $1 and not o.payouts_enabled and coalesce((o.features->>'payments')::boolean, true)`, [me.orgId]);
     const mix = await q<{ name: string; n: number; cents: number }>(`
       select p.name, count(*)::int n, sum(p.price_cents)::int cents from memberships m join plans p on p.id = m.plan_id
