@@ -13,6 +13,7 @@ const born = () => { const d = new Date(); d.setFullYear(d.getFullYear() - 12); 
 
 beforeAll(async () => {
   db = await makeDb();
+  await db.query("update orgs set age_check_at_registration = true where id = $1", [ORG]);
   for (const u of [OWNER, COACH, PARENT, OTHER]) await addUser(db, u);
   await db.query("insert into org_members (org_id, user_id, role) values ($1,$2,'owner'), ($1,$3,'coach')", [ORG, OWNER, COACH]);
   kid = (await as(db, PARENT, () => db.query<{ id: string }>(

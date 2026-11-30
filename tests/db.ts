@@ -41,6 +41,8 @@ export async function makeDb(): Promise<PGlite> {
   await db.exec(readFileSync(join(root, "db/02_seed.sql"), "utf8"));
   const { applyMigrations, pgliteExec } = await import("../src/lib/migrations");
   await applyMigrations(pgliteExec(db as never), root);
+  // Existing suites predate the full-signup rules; the dedicated suite switches them back on.
+  await db.query("update orgs set require_membership = false, age_check_at_registration = false");
   return db;
 }
 

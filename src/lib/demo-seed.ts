@@ -97,6 +97,7 @@ insert into consents (athlete_id, org_id, guardian_user_id, kind, version, signe
 values ('${A.riley}', null, '${SAM}', 'parental_verification', '2027-1', 'Sam Lee'),
        ('${A.jordan}', '${ORG_ID}', '${PAT}', 'media_release', '2027-1', 'Pat Morgan');
 
+update athletes set age_verified_at = now() where true;
 insert into memberships (athlete_id, plan_id, status, current_period_end) values
   ('${A.jordan}', '00000000-0000-0000-0000-0000000000b2', 'active', now() + interval '18 days'),
   ('${A.riley}', '00000000-0000-0000-0000-0000000000b1', 'active', now() + interval '9 days'),

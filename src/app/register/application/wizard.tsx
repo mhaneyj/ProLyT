@@ -154,7 +154,7 @@ export function Wizard({ athlete, first, initial, next, program, age }: { athlet
           ) : (<>
             <p className={sub}>{program} groups athletes by age, so we check one document for every athlete. Take a photo of {first}&apos;s birth certificate, passport, ID or a school record that shows the birth date.</p>
             <div className="rounded-xl border border-line bg-panel p-3"><AgeCheckUpload athlete={athlete} first={first} onDone={() => setSent(true)} /></div>
-            <p className="text-xs text-muted">No document handy? Tap Next and bring it to your first session instead. Coaches can verify it there.</p>
+            <p className="text-xs text-muted">Required to finish registration. Takes a few seconds, and the document is deleted once a coach checks it.</p>
           </>)}
         </>) : null}
 
@@ -179,9 +179,9 @@ export function Wizard({ athlete, first, initial, next, program, age }: { athlet
 
       <div className="flex flex-col gap-2">
         {step < STEPS.length - 1 ? (
-          <button type="button" onClick={() => go(step + 1)} disabled={pending}
+          <button type="button" onClick={() => go(step + 1)} disabled={pending || (step === AGE_STEP && age === "needed" && !sent)}
             className="min-h-14 w-full rounded-md bg-gold font-cond text-[19px] font-extrabold uppercase tracking-[2px] text-on-gold disabled:opacity-60">
-            {step === 0 ? "Let's go" : "Next"}
+            {step === AGE_STEP && age === "needed" && !sent ? "Upload the document to continue" : step === 0 ? "Let's go" : "Next"}
           </button>
         ) : (
           <button type="button" onClick={finish} disabled={pending}
@@ -191,7 +191,7 @@ export function Wizard({ athlete, first, initial, next, program, age }: { athlet
         )}
         <div className="flex justify-between">
           {step > 0 ? <button type="button" onClick={() => go(step - 1)} disabled={pending} className="min-h-11 px-2 text-sm font-semibold text-muted">← Back</button> : <span />}
-          {step < STEPS.length - 1 ? (
+          {step < STEPS.length - 1 && !(age === "needed" && !sent) ? (
             <button type="button" disabled={pending} onClick={() => start(async () => { await skipApplication(athlete, next); })} className="min-h-11 px-2 text-sm font-semibold text-muted">Skip for now</button>
           ) : null}
         </div>

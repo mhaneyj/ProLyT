@@ -26,6 +26,15 @@ async function start(request: NextRequest, athleteId: string | null) {
     return row;
   });
   if (!m) return NextResponse.redirect(`${base}/family`, 303);
+  // Programs that check age at registration don't take payment until the age document is in (or already verified).
+  const [gate] = await asUser(uid, (q) => q<{ need: boolean }>(
+    `select o.age_check_at_registration and a.age_verified_at is null
+            and not exists (select 1 from age_verifications v where v.athlete_id = a.id and v.purpose = 'age' and v.status = 'pending') need
+     from orgs o, athletes a where o.id = $1 and a.id = $2`, [m.org_id, athleteId]));
+  if (gate?.need) {
+    const back = `/api/stripe/checkout?athlete_id=${athleteId}`;
+    return NextResponse.redirect(`${base}/register/application?athlete=${athleteId}&next=${encodeURIComponent(back)}`, 303);
+  }
   // ProLyt can switch online payments off per program
   const [f] = await asUser(uid, (q) => q<{ enabled: boolean; paid_by: "program" | "family" }>("select has_feature(id, 'payments') enabled, fee_paid_by paid_by from orgs where id = $1", [m.org_id]));
   if (!f?.enabled) return NextResponse.redirect(`${base}/family?chosen=1`, 303);
