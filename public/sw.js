@@ -8,8 +8,8 @@ self.addEventListener("push", (event) => {
   const title = d.title || "ProLyt";
   event.waitUntil(self.registration.showNotification(title, {
     body: d.body || "",
-    icon: "/icon-192.png",
-    badge: "/icon-192.png",
+    icon: "/brand-icon?s=192",
+    badge: "/brand-icon?s=192",
     tag: d.tag || undefined,
     renotify: Boolean(d.tag),
     data: { url: d.url || "/home" },

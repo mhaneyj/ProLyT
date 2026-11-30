@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description: "Train it. Track it. ProLyt. The athlete development platform for programs, families and coaches.",
   metadataBase: new URL(`https://${(process.env.NEXT_PUBLIC_ROOT_DOMAIN || "prolyt.app").toLowerCase()}`),
   openGraph: { title: "ProLyt", description: "Train it. Track it. ProLyt. The athlete development platform for programs, families and coaches.", siteName: "ProLyt", type: "website" },
-  icons: { icon: "/logo.png", apple: "/apple-icon.png" },
+  icons: { icon: [{ url: "/brand-icon?s=32", sizes: "32x32", type: "image/png" }, { url: "/brand-icon?s=192", sizes: "192x192", type: "image/png" }], apple: "/brand-icon?s=180" },
   appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "ProLyt" },
 };
 
