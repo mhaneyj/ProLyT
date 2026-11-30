@@ -30,7 +30,7 @@ export default async function Register() {
       "select sports, commitment_title t, commitment_text x, late_fee_cents lf, registration_fee_cents rf from orgs where id = $1", [brand.id]);
     return {
     sports: o?.sports ?? ["football"],
-    coveredTeams: await q<{ id: string; name: string; note: string | null }>("select id, name, covered_note note from teams where org_id = $1 and covered order by name", [brand.id]),
+    coveredTeams: await q<{ id: string; name: string; note: string | null }>("select t.id, t.name, g.reason note from teams t join coverage_grants g on g.team_id = t.id and g.ended_at is null and (g.ends_on is null or g.ends_on >= current_date) where t.org_id = $1 order by t.name", [brand.id]),
     lateFeeCents: o?.lf ?? 0,
     regFeeCents: o?.rf ?? 0,
     policy: o?.x ? ({ title: o.t ?? "Program commitment", text: o.x } satisfies Policy) : null,

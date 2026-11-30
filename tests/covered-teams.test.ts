@@ -23,8 +23,8 @@ beforeAll(async () => {
 
 describe("covered teams", () => {
   it("only a roster manager can cover a team", async () => {
-    await expect(as(db, PARENT, () => db.query("select set_team_covered($1,true,'field use')", [covered]))).rejects.toThrow(/can't manage/);
-    await as(db, OWNER, () => db.query("select set_team_covered($1,true,'Field-use partner')", [covered]));
+    await expect(as(db, PARENT, () => db.query("select grant_coverage($1,null,$2,'field use')", [ORG, covered]))).rejects.toThrow(/can't manage/);
+    await as(db, OWNER, () => db.query("select grant_coverage($1,null,$2,'Field-use partner','Sierra College',null)", [ORG, covered]));
   });
   it("families can only ask for a covered team", async () => {
     await expect(as(db, PARENT, () => db.query("select request_covered_team($1,$2)", [kid, paid]))).rejects.toThrow(/not open to free/);
