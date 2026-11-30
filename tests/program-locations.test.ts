@@ -17,11 +17,11 @@ beforeAll(async () => {
 });
 
 describe("program locations", () => {
-  it("Game-Fit Loomis starts with Sierra College (field) and Anytime Fitness Rocklin (gym, Wednesdays)", async () => {
+  it("Game-Fit Loomis starts with Sierra College (field) and CrossFit Anywhere (gym, Wednesdays)", async () => {
     const r = (await db.query<{ name: string; kind: string; weekdays: number[] }>("select name, kind, weekdays::int[] weekdays from program_locations where org_id=$1 order by sort", [ORG])).rows;
     expect(r).toEqual([
       { name: "Sierra College football field", kind: "field", weekdays: [0] },
-      { name: "Anytime Fitness Rocklin", kind: "gym", weekdays: [3] },
+      { name: "CrossFit Anywhere", kind: "gym", weekdays: [3] },
     ]);
   });
   it("the program's staff and families can read them; outsiders can't", async () => {
