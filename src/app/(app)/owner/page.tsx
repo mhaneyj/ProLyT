@@ -87,7 +87,7 @@ function nextFriday() {
 export default async function Owner() {
   const me = await requireRole("owner");
   const d = await asUser(me.id, async (q) => {
-    const [k] = await q<{ revenue: number; last: number; athletes: number; active: number; past_due: number; logged: number | null; held: number; due: number }>(`
+    const [k] = await q<{ revenue: number; last: number; athletes: number; active: number; past_due: number; logged: number | null; held: number; due: number; direct: boolean }>(`
       select
         (select coalesce(sum(amount_cents),0)::int from payments where org_id = $1 and created_at > now() - interval '30 days') revenue,
         (select coalesce(sum(amount_cents),0)::int from payments where org_id = $1 and created_at between now() - interval '60 days' and now() - interval '30 days') last,
@@ -97,7 +97,8 @@ export default async function Owner() {
         (select round(100.0 * count(*) filter (where exists (select 1 from attendance at where at.session_id = s.id)) / nullif(count(*),0))::int
            from sessions s where s.org_id = $1 and s.starts_at between now() - interval '30 days' and now()) logged,
         (select coalesce(sum(e.amount_cents),0)::int from coach_earnings e join org_members om on om.user_id = e.coach_id and om.org_id = e.org_id and om.role = 'coach'
-           where e.org_id = $1 and e.status = 'pending' and not om.payouts_enabled) held,
+           where e.org_id = $1 and e.status = 'pending' and not om.payouts_enabled and (select payment_model from orgs where id = $1) = 'platform') held,
+        (select payment_model = 'direct' from orgs where id = $1) direct,
         (select coalesce(sum(e.amount_cents),0)::int from coach_earnings e where e.org_id = $1 and e.status = 'pending') due`, [me.orgId]);
     const alerts = await q<{ title: string; sub: string }>(`
       select a.first_name || ' ' || a.last_name || ' · payment failed' title, p.name || ' · ' || to_char(p.price_cents/100.0, 'FM$999') sub
@@ -106,9 +107,10 @@ export default async function Owner() {
       union all
       select coalesce(nullif(pr.full_name, ''), 'A coach') || ' · payout setup not finished', 'Their pending pay is held until they finish'
       from org_members om join profiles pr on pr.id = om.user_id
-      where om.org_id = $1 and om.role = 'coach' and om.pay_type = 'contractor' and not om.payouts_enabled
+      where om.org_id = $1 and om.role = 'coach' and om.pay_type = 'contractor' and not om.payouts_enabled and (select payment_model from orgs where id = $1) = 'platform'
       union all
-      select 'Set up payouts to get paid', 'Settings → Get paid. Family payments wait until your bank is connected.'
+      select case when o.payment_model = 'direct' then 'Set up your Stripe account to take payments' else 'Set up payouts to get paid' end,
+             case when o.payment_model = 'direct' then 'Settings → Take payments. Families can\'t pay until your Stripe account is ready.' else 'Settings → Get paid. Family payments wait until your bank is connected.' end
       from orgs o where o.id = $1 and not o.payouts_enabled and coalesce((o.features->>'payments')::boolean, true)`, [me.orgId]);
     const mix = await q<{ name: string; n: number; cents: number }>(`
       select p.name, count(*)::int n, sum(p.price_cents)::int cents from memberships m join plans p on p.id = m.plan_id
@@ -174,9 +176,9 @@ export default async function Owner() {
         <Stat label="Attendance taken" value={d.k.logged === null ? "—" : `${d.k.logged}%`} />
       </div>
       <Link href="/owner/pay" className="flex items-center justify-between gap-3 rounded-[14px] border border-line bg-panel p-4 hover:border-gold">
-        <span className="min-w-0"><span className="block text-sm text-muted">Coach pay · next payout {nextFriday()}</span>
+        <span className="min-w-0"><span className="block text-sm text-muted">{d.k.direct ? "Coach pay · owed to coaches" : `Coach pay · next payout ${nextFriday()}`}</span>
           <span className="tabular block font-display text-[28px] leading-none">{money(d.k.due)}</span>
-          <span className="mt-1 block text-xs text-soft">{d.k.held ? `${money(d.k.held)} of it is waiting on a coach's payout setup. ` : "Paid automatically. "}Set how each coach is paid →</span></span>
+          <span className="mt-1 block text-xs text-soft">{d.k.direct ? "You pay coaches directly. Record each payment under Coach pay. " : d.k.held ? `${money(d.k.held)} of it is waiting on a coach's payout setup. ` : "Paid automatically. "}Set how each coach is paid →</span></span>
       </Link>
       </>) : null}
       {live || alerts.length ? <SectionLabel>Needs attention</SectionLabel> : null}

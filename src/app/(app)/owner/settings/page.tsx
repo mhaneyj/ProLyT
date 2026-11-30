@@ -180,7 +180,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                 <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-3">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">{c.full_name || c.email}</span>
-                    <span className="block truncate text-xs text-muted">{pay?.pay_type === "employee" ? "Employee · payroll" : pay?.payouts_enabled ? "Contractor · payouts on" : "Contractor · payout setup not finished"} · {isProgramAdmin(c.permissions) ? "program admin" : c.custom ? "custom permissions" : "standard permissions"}</span>
+                    <span className="block truncate text-xs text-muted">{pay?.pay_type === "employee" ? "Employee · payroll" : d.direct ? "Contractor · you pay directly" : pay?.payouts_enabled ? "Contractor · payouts on" : "Contractor · payout setup not finished"} · {isProgramAdmin(c.permissions) ? "program admin" : c.custom ? "custom permissions" : "standard permissions"}</span>
                   </span>
                   {pay?.coach_verified ? <Pill tone="good">Checked ✓</Pill> : <Pill tone="warn">Check pending</Pill>}
                 </summary>
