@@ -34,7 +34,7 @@ export const LEGAL: Record<string, LegalDoc> = {
         "For athletes 13 to 17, a parent approves the profile before anything is shown to other members, and every message between a coach and a minor includes the parent.",
       ] },
       { h: "Age verification documents", p: [
-        "If an event asks for proof of age, you can upload a photo of a birth certificate, passport, ID or report card. Only the event's host or ProLyt staff can view it, and every view is recorded. The document is deleted as soon as it is reviewed, or after 30 days if nobody reviews it. We keep only the result: verified, the date shown, and who checked.",
+        "If an event asks for proof of age, you can upload a photo of a birth certificate, passport, ID or report card. Only the reviewer (the event's host, the program staff who check registrations, or ProLyt staff) can view it, and every view is recorded. The document is deleted as soon as it is reviewed, or after 30 days if nobody reviews it. We keep only the result: verified, the date shown, and who checked.",
       ] },
       { h: "Companies that help us run ProLyt", p: [
         "We use a small number of service providers, each only for its job and under its own privacy and security terms: Vercel (hosting and video storage), Neon (database), Resend (email) and Stripe (payments). We do not share your information with advertisers or data brokers.",

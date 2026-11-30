@@ -9,7 +9,7 @@ const KINDS: Record<"age" | "grade", [string, string][]> = {
 };
 
 /** Parent uploads a photo of the document. It's reviewed once, then deleted. */
-export function AgeCheckUpload({ athlete, first, event, purpose = "age" }: { athlete: string; first: string; event?: string; purpose?: "age" | "grade" }) {
+export function AgeCheckUpload({ athlete, first, event, purpose = "age", onDone }: { athlete: string; first: string; event?: string; purpose?: "age" | "grade"; onDone?: () => void }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [kind, setKind] = useState(KINDS[purpose][0][0]);
@@ -28,6 +28,7 @@ export function AgeCheckUpload({ athlete, first, event, purpose = "age" }: { ath
       const j = (await r.json().catch(() => ({}))) as { error?: string };
       if (!r.ok) throw new Error(j.error ?? "Upload failed. Try again.");
       setState("done");
+      onDone?.();
       router.refresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Upload failed. Try again."); setState("idle");
@@ -49,7 +50,7 @@ export function AgeCheckUpload({ athlete, first, event, purpose = "age" }: { ath
         {state === "busy" ? "Uploading…" : `Take or choose a photo of ${first}'s document`}
       </button>
       {err ? <p role="alert" className="text-[13px] text-bad">{err}</p> : null}
-      <p className="text-[11px] leading-relaxed text-muted">Only the event host or ProLyt sees it, once, to confirm {purpose === "age" ? "the birth date" : "the grade"}. Then it&apos;s deleted. We keep only &quot;verified&quot;, the date and who checked. Coaches and other families never see it.</p>
+      <p className="text-[11px] leading-relaxed text-muted">Only the reviewer (the event host, the program staff who check registrations, or ProLyt) sees it, once, to confirm {purpose === "age" ? "the birth date" : "the grade"}. Then it&apos;s deleted. We keep only &quot;verified&quot;, the date and who checked. Other families and coaches without review access never see it.</p>
     </div>
   );
 }

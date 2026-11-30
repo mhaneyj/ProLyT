@@ -130,7 +130,8 @@ export default async function Owner() {
            where at.athlete_id = x.athlete_id and s.org_id = $1 and at.status = 'present' and s.starts_at > now() - interval '14 days')) idle,
       (select autopilot from orgs where id = $1) "on"`, [me.orgId]);
     const nudges = await q<{ kind: string; n: number }>("select kind, n from program_nudges($1)", [me.orgId]);
-    return { k, alerts, mix, tournaments, setup, risk, nudges };
+    const [ageQ] = await q<{ n: number }>("select count(*)::int n from program_age_queue($1)", [me.orgId]);
+    return { k, alerts, mix, tournaments, setup, risk, nudges, ageWaiting: ageQ?.n ?? 0 };
   });
   const pay = stripeConfigured && me.features.payments;
   const live = d.k.revenue > 0 || d.k.active > 0;
@@ -142,6 +143,13 @@ export default async function Owner() {
     <>
       <div className="flex items-end justify-between gap-3"><Title sub={live ? "Last 30 days." : undefined}>Dashboard</Title><span className="flex gap-4"><Link href="/host" className="min-h-11 pb-1 text-sm font-semibold">Events</Link><Link href="/owner/settings" className="min-h-11 pb-1 text-sm font-semibold">Settings</Link></span></div>
       <Launch s={d.setup} pay={pay} />
+      {d.ageWaiting ? (
+        <Link href="/owner/age-checks" className="flex items-center gap-3 rounded-[14px] border border-gold/60 bg-gold/[0.07] p-4 hover:border-gold">
+          <span className="font-display text-[34px] leading-none text-gold">{d.ageWaiting}</span>
+          <span className="min-w-0 flex-1 text-sm"><span className="block font-semibold">Age documents waiting for review</span>
+            <span className="block text-[12px] text-muted">Families upload at registration. Check, approve, and the document is deleted. Review →</span></span>
+        </Link>
+      ) : null}
       {d.risk.idle ? (
         <Link href="/owner/plans/usage" className="flex items-center gap-3 rounded-[14px] border border-warn/50 bg-warn/[0.07] p-4 hover:border-warn">
           <span className="font-display text-[34px] leading-none text-warn">{d.risk.idle}</span>

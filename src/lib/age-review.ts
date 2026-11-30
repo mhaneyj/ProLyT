@@ -14,7 +14,7 @@ const isId = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f-]{3
 export async function decideAgeCheck(form: FormData) {
   const me = await requireMe();
   const id = form.get("id"), back = String(form.get("back") ?? "/admin/checks");
-  const safeBack = /^\/(host\/events\/[0-9a-f-]{36}\/checks|admin\/checks)$/.test(back) ? back : "/admin/checks";
+  const safeBack = /^\/(host\/events\/[0-9a-f-]{36}\/checks|admin\/checks|owner\/age-checks)$/.test(back) ? back : "/admin/checks";
   if (!isId(id)) return;
   const approve = form.get("approve") === "1";
   const birth = String(form.get("birth") ?? "") || null;

@@ -21,7 +21,7 @@ export function AgeReviewList({ rows, back, sp }: { rows: QueueRow[]; back: stri
       {sp.done ? <Notice tone="good">{sp.done === "approved" ? "Verified. The document is deleted." : "Sent back to the family. The document is deleted."}</Notice> : null}
       {sp.error ? <Notice tone="bad">{sp.error}</Notice> : null}
       <p className="text-[12px] leading-relaxed text-muted">Check that the name matches and read the date off the document. Approving deletes the document and keeps only the verified date. Every view is logged.</p>
-      {rows.length === 0 ? <Empty title="Nothing to review">Documents families upload for this event show up here.</Empty> : null}
+      {rows.length === 0 ? <Empty title="Nothing to review">Documents families upload show up here.</Empty> : null}
       {rows.map((r) => (
         <Card key={r.id} className="flex flex-col gap-3">
           <div className="flex items-start justify-between gap-2">

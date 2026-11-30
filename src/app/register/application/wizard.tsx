@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { saveApplication, skipApplication } from "./actions";
+import { AgeCheckUpload } from "@/components/age-check-upload";
 import { EXPERIENCE, LEVEL, POSITIONS, GOALS, IMPROVE, OTHER_SPORTS, SIZES, HEARD, EXP_LABEL, LEVEL_LABEL, type AppData } from "@/lib/domain/application";
 
-const STEPS = ["Welcome", "Your game", "Position", "Goals", "Level up", "About you", "Done"] as const;
+const BASE = ["Welcome", "Your game", "Position", "Goals", "Level up", "About you"] as const;
 const text = "min-h-12 w-full rounded-md border border-[#333] bg-[#111] px-3 text-cream";
 
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
@@ -26,7 +27,12 @@ function Big({ on, onClick, emoji, title, sub }: { on: boolean; onClick: () => v
   );
 }
 
-export function Wizard({ athlete, first, initial, next, program }: { athlete: string; first: string; initial: AppData; next: string | null; program: string }) {
+export type AgeState = "needed" | "pending" | "verified" | null;
+
+export function Wizard({ athlete, first, initial, next, program, age }: { athlete: string; first: string; initial: AppData; next: string | null; program: string; age: AgeState }) {
+  const STEPS = age ? [...BASE, "Age check", "Done"] : [...BASE, "Done"];
+  const AGE_STEP = age ? STEPS.length - 2 : -1;
+  const [sent, setSent] = useState(age === "pending");
   const [step, setStep] = useState(0);
   const [d, setD] = useState<AppData>(initial);
   const [error, setError] = useState<string | null>(null);
@@ -140,7 +146,19 @@ export function Wizard({ athlete, first, initial, next, program }: { athlete: st
           </div>
         </>) : null}
 
-        {step === 6 ? (<>
+        {step === AGE_STEP ? (<>
+          <div className="text-6xl" aria-hidden="true">🪪</div>
+          <h1 ref={head} tabIndex={-1} className={h}>One quick age check</h1>
+          {age === "verified" ? <p className="rounded-lg border border-good p-3 text-sm text-cream">{first}&apos;s age is already verified. Nothing to do here.</p> : sent ? (
+            <p role="status" className="rounded-lg border border-good p-3 text-sm text-cream">Got it. A {program} coach will check it, then the document is deleted. You&apos;ll get an email with the result.</p>
+          ) : (<>
+            <p className={sub}>{program} groups athletes by age, so we check one document for every athlete. Take a photo of {first}&apos;s birth certificate, passport, ID or a school record that shows the birth date.</p>
+            <div className="rounded-xl border border-line bg-panel p-3"><AgeCheckUpload athlete={athlete} first={first} onDone={() => setSent(true)} /></div>
+            <p className="text-xs text-muted">No document handy? Tap Next and bring it to the free evaluation instead. Coaches can verify it there.</p>
+          </>)}
+        </>) : null}
+
+        {step === STEPS.length - 1 ? (<>
           <div className="text-6xl motion-safe:animate-bounce" aria-hidden="true">🙌</div>
           <h1 ref={head} tabIndex={-1} className={h}>{first}&apos;s card is ready</h1>
           <p className={sub}>Here&apos;s what coaches will see. You can change any of it later from {first}&apos;s profile.</p>
