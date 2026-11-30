@@ -26,14 +26,14 @@ describe("program commitment policy", () => {
     expect(o.commitment_text).toMatch(/we do not train athletes strictly/);
     expect(o.commitment_text).not.toMatch(/recruit/i);
     expect(o.packet_url).toBeNull(); // the paper packet PDF was retired for the digital application
-    expect((await db.query("select 1 from program_policy_versions where org_id=$1", [ORG])).rows).toHaveLength(1);
+    expect((await db.query("select 1 from program_policy_versions where org_id=$1", [ORG])).rows).toHaveLength(2); // original wording + the "train" wording
   });
   it("only the owner can change it; clearing it turns it off", async () => {
     await expect(as(db, COACH, () => db.query("select set_program_policy($1,'x','y')", [ORG]))).rejects.toThrow(/Only the program owner/);
     await expect(as(db, PARENT, () => db.query("select set_program_policy($1,'x','y')", [ORG]))).rejects.toThrow(/Only the program owner/);
     await as(db, OWNER, () => db.query("select set_program_policy($1,'New title','New text for families')", [ORG]));
     expect((await db.query<{ commitment_text: string }>("select commitment_text from orgs where id=$1", [ORG])).rows[0].commitment_text).toBe("New text for families");
-    expect((await db.query("select 1 from program_policy_versions where org_id=$1", [ORG])).rows).toHaveLength(2); // the old text is kept
+    expect((await db.query("select 1 from program_policy_versions where org_id=$1", [ORG])).rows).toHaveLength(3); // the old texts are kept
     await as(db, OWNER, () => db.query("select set_program_policy($1,'',' ')", [ORG]));
     expect((await db.query<{ commitment_text: string | null }>("select commitment_text from orgs where id=$1", [ORG])).rows[0].commitment_text).toBeNull();
     await as(db, PARENT, () => db.query("select accept_program_policy($1,$2,'Pat Parent')", [kid, ORG])); // no policy: nothing recorded, no error
