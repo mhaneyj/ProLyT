@@ -33,11 +33,12 @@ function under13(birth: string) {
 const PLACEHOLDER: Record<string, string> = { hockey: "C, LW, RW, D, G", football: "OL, WR, QB…" };
 const title = (x: string) => x.replace(/\b\w/g, (c) => c.toUpperCase());
 
-export function RegisterForm({ plans, stripe, sports = ["football"], policy = null, program = "the program", lateFeeCents = 0, regFeeCents = 0 }: { plans: Plan[]; stripe: boolean; sports?: string[]; policy?: Policy | null; program?: string; lateFeeCents?: number; regFeeCents?: number }) {
+export function RegisterForm({ coveredTeams = [], plans, stripe, sports = ["football"], policy = null, program = "the program", lateFeeCents = 0, regFeeCents = 0 }: { coveredTeams?: { id: string; name: string; note: string | null }[]; plans: Plan[]; stripe: boolean; sports?: string[]; policy?: Policy | null; program?: string; lateFeeCents?: number; regFeeCents?: number }) {
   const [sport, setSport] = useState(sports[0]);
   const [state, action, pending] = useActionState<RegisterState, FormData>(registerAthlete, {});
   const [birth, setBirth] = useState(state.values?.birth ?? "");
   const [plan, setPlan] = useState(state.values?.plan ?? ""); // "" until the family picks a membership
+  const [team, setTeam] = useState(state.values?.covered_team ?? ""); // a covered team replaces the membership
   const young = under13(birth);
   const v = state.values ?? {};
 
@@ -68,11 +69,12 @@ export function RegisterForm({ plans, stripe, sports = ["football"], policy = nu
 
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 font-cond text-[15px] font-extrabold uppercase tracking-[2px] text-soft">2 · Choose your membership</legend>
-        <input type="hidden" name="plan" value={plan} />
+        <input type="hidden" name="plan" value={team ? "" : plan} />
+        <input type="hidden" name="covered_team" value={team} />
         {plans.length === 0 ? <p className="rounded-lg border border-line p-3 text-sm text-soft">This program has no paid membership. You can register now.</p> : null}
         {plans.map((p) => (
-          <label key={p.id} className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border px-4 ${plan === p.id ? "border-2 border-gold bg-gold/5" : "border-line bg-panel"}`}>
-            <input type="radio" value={p.id} checked={plan === p.id} onChange={() => setPlan(p.id)} className="size-5 accent-[var(--color-gold)]" />
+          <label key={p.id} className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border px-4 ${!team && plan === p.id ? "border-2 border-gold bg-gold/5" : "border-line bg-panel"}`}>
+            <input type="radio" value={p.id} checked={!team && plan === p.id} onChange={() => { setPlan(p.id); setTeam(""); }} className="size-5 accent-[var(--color-gold)]" />
             <span className="flex-1">
               <span className="block font-semibold">{p.name}</span>
               {p.sessions_per_week ? <span className="block text-xs text-muted">{p.sessions_per_week} session{p.sessions_per_week > 1 ? "s" : ""} a week</span> : null}
@@ -80,7 +82,17 @@ export function RegisterForm({ plans, stripe, sports = ["football"], policy = nu
             <span className="tabular font-display text-2xl">${p.price_cents / 100}<span className="font-sans text-xs text-muted">/mo</span></span>
           </label>
         ))}
-        {regFeeCents > 0 && plan ? <p className="rounded-lg border border-line p-3 text-sm text-soft">Plus a one-time <span className="font-semibold text-cream">${regFeeCents % 100 ? (regFeeCents / 100).toFixed(2) : regFeeCents / 100} registration fee</span>, added to your first payment. It is not charged again.</p> : null}
+        {coveredTeams.map((t) => (
+          <label key={t.id} className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border px-4 ${team === t.id ? "border-2 border-gold bg-gold/5" : "border-line bg-panel"}`}>
+            <input type="radio" checked={team === t.id} onChange={() => { setTeam(t.id); setPlan(""); }} className="size-5 accent-[var(--color-gold)]" />
+            <span className="flex-1">
+              <span className="block font-semibold">I&apos;m on {t.name}</span>
+              <span className="block text-xs text-muted">No membership needed. A coach approves your spot.</span>
+            </span>
+            <span className="tabular font-display text-2xl">$0</span>
+          </label>
+        ))}
+        {regFeeCents > 0 && plan && !team ? <p className="rounded-lg border border-line p-3 text-sm text-soft">Plus a one-time <span className="font-semibold text-cream">${regFeeCents % 100 ? (regFeeCents / 100).toFixed(2) : regFeeCents / 100} registration fee</span>, added to your first payment. It is not charged again.</p> : null}
       </fieldset>
 
       <fieldset className="flex flex-col gap-3">
@@ -108,7 +120,7 @@ export function RegisterForm({ plans, stripe, sports = ["football"], policy = nu
           <span>Optional: coaches may photograph and film my athlete for training and program use. Nothing is posted publicly without my approval each time. <Link href="/legal/media" target="_blank" className="underline">Read the photo permission</Link>.</span>
         </label>
         <OptionalConsents program={program} id="sms_phone" values={v} />
-        {lateFeeCents > 0 && plan ? <LateFeeBox cents={lateFeeCents} values={v} /> : null}
+        {lateFeeCents > 0 && plan && !team ? <LateFeeBox cents={lateFeeCents} values={v} /> : null}
         {young ? (
           <label className="flex gap-3 rounded-lg border border-gold p-3 text-sm text-soft">
             <input type="checkbox" name="verify" defaultChecked={v.verify === "on"} className="mt-0.5 size-5 flex-none accent-[var(--color-gold)]" />

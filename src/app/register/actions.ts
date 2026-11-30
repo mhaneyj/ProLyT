@@ -20,6 +20,7 @@ const schema = z.object({
   sport: z.string().trim().max(40).optional(),
   school: z.string().trim().max(120).optional(),
   plan: z.union([z.guid(), z.literal("")]).optional(),
+  covered_team: z.union([z.guid(), z.literal("")]).optional(),
   emergency_name: z.string().trim().min(1, "Add an emergency contact"),
   emergency_phone: z.string().trim().min(7, "Add an emergency phone number"),
   allergies: z.string().trim().max(500).optional(),
@@ -99,12 +100,12 @@ async function register(form: FormData): Promise<RegisterState | void> {
       const [org] = await q<{ id: string; app: boolean }>("select id, application_enabled app from orgs where slug = $1", [slug]);
       if (!org) throw new Error("Program not found");
       wantsApp = org.app;
-      await requirePlan(q, org.id, d.plan || undefined);
+      if (!d.covered_team) await requirePlan(q, org.id, d.plan || undefined);
       await requireCommitment(q, org.id, d.commit);
       await requireLateFee(q, org.id, d.plan || undefined, d.late_fee);
       const [r] = await q<{ id: string }>(
         `select register_athlete($1,$2,$3,$4::date,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) id`,
-        [org.id, d.first, d.last, d.birth, d.grad_year ?? null, d.position || null, d.school || null, d.plan || null, d.signer,
+        [org.id, d.first, d.last, d.birth, d.grad_year ?? null, d.position || null, d.school || null, d.covered_team ? null : d.plan || null, d.signer,
          d.media === "on", age < 13 && d.verify === "on", d.emergency_name, d.emergency_phone, d.allergies || null, d.conditions || null],
       );
       await q("select accept_program_policy($1, $2, $3)", [r.id, org.id, d.signer]);
@@ -112,6 +113,7 @@ async function register(form: FormData): Promise<RegisterState | void> {
       if (d.plan) await q("select accept_late_fee($1, $2, $3)", [r.id, org.id, d.signer]);
       await q("select set_optional_consents($1, $2, null, $3, $4, $5, $6)", [r.id, org.id, d.promo === "on", d.sms === "on", d.sms_phone || null, d.signer]);
       if (d.sport) await q("select set_athlete_sport($1, $2)", [r.id, d.sport]);
+      if (d.covered_team) await q("select request_covered_team($1, $2)", [r.id, d.covered_team]);
       return r.id;
     });
   } catch (e) {
@@ -122,7 +124,7 @@ async function register(form: FormData): Promise<RegisterState | void> {
   // Show the new athlete on home, with a welcome
   (await cookies()).set(KID_COOKIE, athleteId, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 });
   await track("athlete_added", { userId: me.id, orgId: me.orgId, props: { via: "program" } });
-  const after = stripeConfigured && me.features.payments && d.plan ? `/api/stripe/checkout?athlete_id=${athleteId}` : "/family?welcome=1";
+  const after = stripeConfigured && me.features.payments && d.plan && !d.covered_team ? `/api/stripe/checkout?athlete_id=${athleteId}` : "/family?welcome=1";
   // Programs with a digital application send the family there next, then on to payment or home.
   redirect(wantsApp ? `/register/application?athlete=${athleteId}&next=${encodeURIComponent(after)}` : after);
 }

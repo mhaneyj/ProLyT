@@ -25,11 +25,12 @@ export default async function Register() {
       </main>
     );
   }
-  const { plans, existing, sports, policy, lateFeeCents, regFeeCents } = await asUser(me.id, async (q) => {
+  const { plans, existing, sports, policy, lateFeeCents, regFeeCents, coveredTeams } = await asUser(me.id, async (q) => {
     const [o] = await q<{ sports: string[]; t: string | null; x: string | null; lf: number | null; rf: number | null }>(
       "select sports, commitment_title t, commitment_text x, late_fee_cents lf, registration_fee_cents rf from orgs where id = $1", [brand.id]);
     return {
     sports: o?.sports ?? ["football"],
+    coveredTeams: await q<{ id: string; name: string; note: string | null }>("select id, name, covered_note note from teams where org_id = $1 and covered order by name", [brand.id]),
     lateFeeCents: o?.lf ?? 0,
     regFeeCents: o?.rf ?? 0,
     policy: o?.x ? ({ title: o.t ?? "Program commitment", text: o.x } satisfies Policy) : null,
@@ -68,7 +69,7 @@ export default async function Register() {
         <h2 className="font-cond text-[15px] font-extrabold uppercase tracking-[2px] text-soft">{existing.length ? "Or add a new athlete" : "New athlete"}</h2>
         <p className="mt-1 text-sm text-muted">About 3 minutes. Their ProLyt profile belongs to your family and goes with them to any program.</p>
       </div>
-      <RegisterForm plans={plans} sports={sports} policy={policy} program={brand.name} lateFeeCents={lateFeeCents} regFeeCents={regFeeCents} stripe={stripeConfigured && (me?.features.payments ?? true)} />
+      <RegisterForm coveredTeams={coveredTeams} plans={plans} sports={sports} policy={policy} program={brand.name} lateFeeCents={lateFeeCents} regFeeCents={regFeeCents} stripe={stripeConfigured && (me?.features.payments ?? true)} />
       <div className="text-center"><PoweredBy /></div>
     </main>
   );
