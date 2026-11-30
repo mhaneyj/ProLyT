@@ -23,6 +23,8 @@ describe("program commitment policy", () => {
     const o = (await db.query<{ commitment_title: string; commitment_text: string; packet_url: string }>("select commitment_title, commitment_text, packet_url from orgs where id=$1", [ORG])).rows[0];
     expect(o.commitment_text).toMatch(/not permitted to miss Game-Fit practices or tournaments/);
     expect(o.commitment_text).toMatch(/#teamgamefit/);
+    expect(o.commitment_text).toMatch(/we do not train athletes strictly/);
+    expect(o.commitment_text).not.toMatch(/recruit/i);
     expect(o.packet_url).toBeNull(); // the paper packet PDF was retired for the digital application
     expect((await db.query("select 1 from program_policy_versions where org_id=$1", [ORG])).rows).toHaveLength(1);
   });
