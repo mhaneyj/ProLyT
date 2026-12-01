@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireMe } from "@/lib/auth";
 import { asUser, dbMessage } from "@/lib/db";
 import { stripe, stripeConfigured } from "@/lib/stripe";
+import { onAccount, programCharge } from "@/lib/program-charge";
 
 /** Leave a program. History (results, film, past teams) stays with the athlete; plans stop at the end of the period already paid. */
 export async function leaveProgram(form: FormData) {
@@ -21,7 +22,9 @@ export async function leaveProgram(form: FormData) {
   if (subs.length) {
     if (stripeConfigured) {
       try {
-        for (const s of subs) await stripe().subscriptions.update(s, { cancel_at_period_end: true });
+        // A direct program's subscriptions live on its own Stripe account, so the call has to be made there.
+        const on = onAccount(await programCharge(org));
+        for (const s of subs) await stripe().subscriptions.update(s, { cancel_at_period_end: true }, on);
         billing = " Your plan will not renew.";
       } catch (e) {
         console.error("[leave] could not stop subscription", subs, e);
