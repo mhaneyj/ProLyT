@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { requireMe } from "@/lib/auth";
 import { asUser } from "@/lib/db";
 import { Card, Notice, SectionLabel, Title } from "@/components/ui";
+import { levelLabel } from "@/lib/level";
 import { invitePlayer, setTeamMember } from "./actions";
 import { AddPlayer, ImportPlayers } from "./add-players";
 
@@ -43,7 +44,7 @@ export default async function Rosters({ searchParams }: { searchParams: Promise<
         return (
           <section key={t.team_id} id={`t-${t.team_id}`} className="flex scroll-mt-4 flex-col gap-2">
             <SectionLabel right={<span className="text-xs text-muted">{players.length} players</span>}>{t.team}</SectionLabel>
-            {[t.level, t.season].some(Boolean) ? <p className="-mt-1 text-[12px] text-muted">{[t.level, t.season].filter(Boolean).join(" · ")}</p> : null}
+            {[t.level, t.season].some(Boolean) ? <p className="-mt-1 text-[12px] text-muted">{[levelLabel(t.level), t.season].filter(Boolean).join(" · ")}</p> : null}
             <Card className="flex flex-col divide-y divide-line p-0">
               {players.map((p) => {
                 const x = p.stint_id ? st.get(p.stint_id) : undefined;

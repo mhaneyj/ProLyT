@@ -1,3 +1,4 @@
+import { levelLabel } from "@/lib/level";
 import Link from "next/link";
 import { can, requireRole } from "@/lib/auth";
 import { shortDate } from "@/lib/domain/format";
@@ -247,7 +248,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           <ul className="mb-3 divide-y divide-line">
             {d.teams.map((t) => (
               <li key={t.id} className="flex min-h-12 items-center justify-between gap-2">
-                <span><span className="font-semibold">{t.name}</span><span className="block text-xs text-muted">{[t.level, t.season, `${t.n} athlete${t.n === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</span></span>
+                <span><span className="font-semibold">{t.name}</span><span className="block text-xs text-muted">{[levelLabel(t.level), t.season, `${t.n} athlete${t.n === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</span></span>
                 <form action={archiveTeam}><input type="hidden" name="team" value={t.id} /><button className="min-h-11 px-2 text-xs text-muted hover:text-cream">Archive</button></form>
               </li>
             ))}
