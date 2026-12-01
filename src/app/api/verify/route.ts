@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { getMe } from "@/lib/auth";
 import { asUser, dbMessage } from "@/lib/db";
 import { track } from "@/lib/track";
+import { aiReviewAge } from "@/lib/age-ai";
+
+export const maxDuration = 60;
 
 const isId = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f-]{36}$/.test(s);
 const MAX = 4_000_000;
@@ -33,5 +36,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: dbMessage(e) }, { status: 400 });
   }
   await track("age_check_submitted", { userId: me.id, props: { purpose, kind } });
-  return NextResponse.json({ ok: true });
+  // AI reads the document now. A clean match approves it on the spot; anything else waits for a coach.
+  let verified = false;
+  if (purpose === "age") verified = await aiReviewAge(athlete, buf, mime).catch((e) => { console.error("[age-ai]", e); return false; });
+  if (verified) await track("age_check_ai_approved", { userId: me.id, props: { kind } });
+  return NextResponse.json({ ok: true, verified });
 }

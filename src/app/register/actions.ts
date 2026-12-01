@@ -112,6 +112,7 @@ async function register(form: FormData): Promise<RegisterState | void> {
          d.media === "on", age < 13 && d.verify === "on", d.emergency_name, d.emergency_phone, d.allergies || null, d.conditions || null],
       );
       await q("select accept_program_policy($1, $2, $3)", [r.id, org.id, d.signer]);
+      await q("select capture_parent_details($1, $2)", [d.signer, d.guardian_phone]);
       await q("select set_guardian_contact($1, $2, $3, $4, $5, $6)", [r.id, d.guardian_phone, d.street || null, d.city || null, d.state || null, d.zip || null]);
       if (d.plan) await q("select accept_late_fee($1, $2, $3)", [r.id, org.id, d.signer]);
       await q("select set_optional_consents($1, $2, null, $3, $4, $5, $6)", [r.id, org.id, d.promo === "on", d.sms === "on", d.sms_phone || null, d.signer]);

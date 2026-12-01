@@ -1,0 +1,62 @@
+import { describe, expect, it, beforeAll, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/db", () => ({ asService: async () => [] }));
+import { judge } from "@/lib/age-ai";
+
+const kid = { first: "Camdyn", last: "Golart", birth: "2015-03-02" };
+const ok = { document_type: "birth certificate", name_on_document: "Camdyn James Golart", birth_date: "2015-03-02", legible: true, appears_genuine: true };
+
+describe("AI age judge", () => {
+  it("approves a clean match, ignoring middle names", () => expect(judge(ok, kid).approve).toBe(true));
+  it("sends a wrong birth date to a human", () => { const v = judge({ ...ok, birth_date: "2014-03-02" }, kid); expect(v.approve).toBe(false); expect(v.note).toMatch(/differs/); });
+  it("sends a different name to a human", () => expect(judge({ ...ok, name_on_document: "Casyn Golart" }, kid).approve).toBe(false));
+  it("sends an unreadable or altered document to a human", () => {
+    expect(judge({ ...ok, legible: false }, kid).approve).toBe(false);
+    expect(judge({ ...ok, appears_genuine: false }, kid).approve).toBe(false);
+  });
+  it("needs a real date", () => expect(judge({ ...ok, birth_date: null }, kid).approve).toBe(false));
+});
+
+import type { PGlite } from "@electric-sql/pglite";
+import { makeDb, addUser, as } from "./db";
+
+const ORG = "00000000-0000-0000-0000-0000000000a1";
+const P = "10000000-0000-0000-0000-0000000000d2";
+let db: PGlite, kid6: string, kid10: string, lem: string;
+
+describe("parent capture, grade plans, AI approve", () => {
+  beforeAll(async () => {
+    db = await makeDb();
+    await addUser(db, P);
+    const year = new Date().getMonth() >= 7 ? new Date().getFullYear() + 1 : new Date().getFullYear();
+    const reg = async (first: string, gradYear: number) => (await as(db, P, () => db.query<{ id: string }>(
+      "select register_athlete($1,$2,'Golart','2014-05-05',$3,'WR',null,null,'Pat Golart',true,true,'Pat','555-0100') id", [ORG, first, gradYear]))).rows[0].id;
+    kid6 = await reg("Six", year + 6); // 6th grade
+    kid10 = await reg("Ten", year + 2); // 10th grade
+    lem = (await db.query<{ id: string }>("insert into plans (org_id, name, price_cents, sessions_per_week, min_grade, max_grade) values ($1,'Lem',20000,1,6,8) returning id", [ORG])).rows[0].id;
+  });
+
+  it("fills a blank or email profile name and phone from registration, never overwrites a real one", async () => {
+    await db.query("update profiles set full_name = email, phone = null where id = $1", [P]);
+    await as(db, P, () => db.query("select capture_parent_details('Pat Golart', '555-0100')"));
+    let r = (await db.query<any>("select full_name, phone from profiles where id = $1", [P])).rows[0];
+    expect(r.full_name).toBe("Pat Golart"); expect(r.phone).toBe("555-0100");
+    await as(db, P, () => db.query("select capture_parent_details('Someone Else', '555-9999')"));
+    r = (await db.query<any>("select full_name, phone from profiles where id = $1", [P])).rows[0];
+    expect(r.full_name).toBe("Pat Golart"); expect(r.phone).toBe("555-0100");
+  });
+
+  it("a grades 6 to 8 plan accepts a 6th grader and refuses a 10th grader", async () => {
+    await as(db, P, () => db.query("select choose_plan($1,$2)", [kid6, lem]));
+    await expect(as(db, P, () => db.query("select choose_plan($1,$2)", [kid10, lem]))).rejects.toThrow(/grades 6 to 8/);
+  });
+
+  it("AI approval verifies the athlete and deletes the document", async () => {
+    await as(db, P, () => db.query("select submit_age_document($1,'age','birth_certificate',$2,'image/png',null)", [kid6, Buffer.from("x")]));
+    const id = (await db.query<{ id: string }>("select id from age_verifications where athlete_id = $1 and status='pending'", [kid6])).rows[0].id;
+    expect((await db.query<{ ok: boolean }>("select age_ai_approve($1,'2014-05-05','Verified by AI') ok", [id])).rows[0].ok).toBe(true);
+    const v = (await db.query<any>("select status, doc_data from age_verifications where id = $1", [id])).rows[0];
+    expect(v.status).toBe("approved"); expect(v.doc_data).toBeNull();
+    expect((await db.query<any>("select age_verified_at from athletes where id = $1", [kid6])).rows[0].age_verified_at).toBeTruthy();
+  });
+});

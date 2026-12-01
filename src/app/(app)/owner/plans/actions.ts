@@ -8,6 +8,8 @@ import { track } from "@/lib/track";
 const back = (k: string, v: string) => redirect(`/owner/plans?${k}=${encodeURIComponent(v)}`);
 const isId = (s: string) => /^[0-9a-f-]{36}$/.test(s);
 
+const gradeOf = (v: FormDataEntryValue | null) => { const n = Number(v); return v !== null && String(v).trim() !== "" && Number.isInteger(n) && n >= 0 && n <= 12 ? n : null; };
+
 function read(form: FormData) {
   const dollars = Number(String(form.get("price") ?? "").replace(/[$,\s]/g, ""));
   const per = Number(form.get("per_week"));
@@ -19,6 +21,8 @@ function read(form: FormData) {
     // One "included" item per line, up to 8.
     includes: String(form.get("includes") ?? "").split("\n").map((l) => l.replace(/^[-•*\s]+/, "").trim().slice(0, 80)).filter(Boolean).slice(0, 8),
     featured: form.get("featured") === "on",
+    min_grade: gradeOf(form.get("min_grade")),
+    max_grade: gradeOf(form.get("max_grade")),
   };
 }
 
@@ -27,18 +31,19 @@ export async function savePlan(form: FormData) {
   const id = String(form.get("id") ?? "");
   const p = read(form);
   if (p.name.length < 2) back("error", "Give the plan a name.");
+  if (p.min_grade !== null && p.max_grade !== null && p.min_grade > p.max_grade) back("error", "The first grade can't be higher than the last.");
   if (!(p.price_cents >= 100 && p.price_cents <= 500000)) back("error", "Enter a monthly price between $1 and $5,000.");
   try {
     await asUser(me.id, async (q) => {
       // Only one plan can be "Most popular".
       if (p.featured) await q("update plans set featured = false where org_id = $1 and id <> coalesce($2::uuid, '00000000-0000-0000-0000-000000000000')", [me.orgId, isId(id) ? id : null]);
       if (isId(id)) {
-        await q(`update plans set name = $3, price_cents = $4, sessions_per_week = $5, description = $6, includes = $7, featured = $8
-                 where id = $1 and org_id = $2`, [id, me.orgId, p.name, p.price_cents, p.per_week, p.description, p.includes, p.featured]);
+        await q(`update plans set name = $3, price_cents = $4, sessions_per_week = $5, description = $6, includes = $7, featured = $8, min_grade = $9, max_grade = $10
+                 where id = $1 and org_id = $2`, [id, me.orgId, p.name, p.price_cents, p.per_week, p.description, p.includes, p.featured, p.min_grade, p.max_grade]);
       } else {
-        await q(`insert into plans (org_id, name, price_cents, sessions_per_week, description, includes, featured, sort)
-                 values ($1, $2, $3, $4, $5, $6, $7, (select coalesce(max(sort), 0) + 1 from plans where org_id = $1))`,
-          [me.orgId, p.name, p.price_cents, p.per_week, p.description, p.includes, p.featured]);
+        await q(`insert into plans (org_id, name, price_cents, sessions_per_week, description, includes, featured, min_grade, max_grade, sort)
+                 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, (select coalesce(max(sort), 0) + 1 from plans where org_id = $1))`,
+          [me.orgId, p.name, p.price_cents, p.per_week, p.description, p.includes, p.featured, p.min_grade, p.max_grade]);
       }
     });
   } catch (e) {

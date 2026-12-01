@@ -36,7 +36,7 @@ export default async function Register() {
     shirt: o?.shirt ?? false,
     policy: o?.x ? ({ title: o.t ?? "Program commitment", text: o.x } satisfies Policy) : null,
     plans: await q<{ id: string; name: string; price_cents: number; sessions_per_week: number | null }>(
-      "select id, name, price_cents, sessions_per_week from plans where org_id = $1 and active order by price_cents", [brand.id]),
+      "select id, name, price_cents, sessions_per_week from plans where org_id = $1 and active and min_grade is null and max_grade is null order by price_cents", [brand.id]),
     // This family's athletes who already have a ProLyt profile but don't train here yet
     existing: await q<{ id: string; first_name: string; last_name: string; programs: string | null }>(`
       select a.id, a.first_name, a.last_name,
