@@ -1,6 +1,7 @@
 import { asUser } from "@/lib/db";
 import Link from "next/link";
-import { requireMe } from "@/lib/auth";
+import { homeFor, programStaffOnly, requireMe } from "@/lib/auth";
+import { redirect } from "next/navigation";
 import { blobConfigured } from "@/lib/film";
 import { loadFeed, postingAs } from "@/lib/social";
 import { PostCard } from "@/components/post-card";
@@ -14,6 +15,7 @@ export const metadata = { title: "Arena" };
 export default async function Feed({ searchParams }: { searchParams: Promise<{ tab?: string; before?: string; reported?: string; sport?: string; band?: string; group?: string; error?: string }> }) {
   const sp = await searchParams;
   const me = await requireMe();
+  if (programStaffOnly(me)) redirect(homeFor(me));
   const tab = sp.tab === "all" ? "all" : sp.tab === "following" ? "following" : "rankings";
   const scope = tab === "all" ? "all" : "following";
   const before = sp.before && !Number.isNaN(Date.parse(sp.before)) ? sp.before : null;

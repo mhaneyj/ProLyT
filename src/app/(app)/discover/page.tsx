@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { requireMe } from "@/lib/auth";
+import { homeFor, programStaffOnly, requireMe } from "@/lib/auth";
+import { redirect } from "next/navigation";
 import { asUser } from "@/lib/db";
 import { Empty, Title } from "@/components/ui";
 import { setFollow } from "../feed/actions";
@@ -12,6 +13,7 @@ const POSITIONS = ["QB", "RB", "WR", "TE", "OL", "DL", "LB", "DB", "K"];
 export default async function Discover({ searchParams }: { searchParams: Promise<{ q?: string; pos?: string; grad?: string }> }) {
   const sp = await searchParams;
   const me = await requireMe();
+  if (programStaffOnly(me)) redirect(homeFor(me));
   const q = sp.q?.trim().slice(0, 60) || null;
   const pos = POSITIONS.includes(sp.pos ?? "") ? sp.pos! : null;
   const grad = /^20\d\d$/.test(sp.grad ?? "") ? Number(sp.grad) : null;

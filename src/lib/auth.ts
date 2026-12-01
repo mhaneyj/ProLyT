@@ -130,6 +130,10 @@ export async function requirePerm(p: Perm): Promise<Me & { orgId: string }> {
   return me as Me & { orgId: string };
 }
 
+/** Program owners and coaches work inside their program. The ProLyt-wide network (Arena, rankings, Find athletes) isn't shown to them. */
+export const programStaffOnly = (me: Me) =>
+  Boolean(me.orgId) && !me.isPlatformAdmin && (me.roles.includes("owner") || me.roles.includes("coach")) && !me.roles.includes("guardian") && !me.isParent;
+
 export function homeFor(me: Me) {
   if (me.orgPaused && !me.isPlatformAdmin) return "/paused";
   if (me.isPlatformAdmin && !me.orgId) return "/admin";

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { requireMe } from "@/lib/auth";
+import { programStaffOnly, requireMe } from "@/lib/auth";
 import { asUser } from "@/lib/db";
 import { dayTime, isSameLocalDay } from "@/lib/domain/format";
 import { Card, Empty, LinkButton, Notice, Pill, Title } from "@/components/ui";
@@ -127,11 +127,11 @@ export default async function CoachToday({ searchParams }: { searchParams: Promi
         {[
           me.features.messaging ? ["/messages/new", "Message"] : null,
           me.perms.includes("results.log") ? ["/coach/roster", "Roster board"] : null,
-          ["/feed?tab=rankings", "Power rankings"],
+          programStaffOnly(me) ? null : ["/feed?tab=rankings", "Power rankings"],
           me.perms.includes("film.manage") ? ["/coach/film", "Team film"] : null,
           me.perms.includes("roster.manage") ? ["/rosters", "Rosters"] : null,
-          ["/host", "Events"],
-          ["/trainer", "Coach profile"],
+          programStaffOnly(me) ? null : ["/host", "Events"],
+          programStaffOnly(me) ? null : ["/trainer", "Coach profile"],
           ["/coach/testing", "Testing Day"],
           ["/guide", "Guide + Ask ProLyt"],
           ["/help", "Help"],

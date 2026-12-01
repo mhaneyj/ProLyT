@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { homeFor, requireMe } from "@/lib/auth";
+import { homeFor, programStaffOnly, requireMe } from "@/lib/auth";
 import { isDemo } from "@/lib/db";
 import { brandById } from "@/lib/org";
 import { themeVars } from "@/lib/domain/brand";
@@ -38,7 +38,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   } else if (staff) {
     if (me.roles.includes("owner")) items.push({ href: "/owner", label: "Dashboard", icon: "dashboard" });
     items.push({ href: "/coach", label: "Today", icon: "today" });
-    items.push(feed);
+    if (!programStaffOnly(me)) items.push(feed);
     if (msgs) items.push(msgs);
     if (me.orgId) items.push({ href: "/schedule", label: "Schedule", icon: "schedule" });
     if (me.roles.includes("coach") && !me.roles.includes("owner")) items.push({ href: "/coach/earnings", label: "Earnings", icon: "money" });
