@@ -17,9 +17,10 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
   const sp = await searchParams;
   const me = await requirePlatformAdmin();
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
-  const { person, orgs, plus } = await asUser(me.id, async (q) => {
+  const { person, orgs, plus, kids } = await asUser(me.id, async (q) => {
     const all = await q<Person>("select * from admin_people(null, 200)");
-    return { person: all.find((p) => p.user_id === id), orgs: await q<{ id: string; name: string }>("select id, name from orgs order by name"),
+    const kids = await q<{ athlete_id: string; name: string; birth_date: string; programs: string | null; plan_status: string | null }>("select * from admin_person_kids($1)", [id]);
+    return { kids, person: all.find((p) => p.user_id === id), orgs: await q<{ id: string; name: string }>("select id, name from orgs order by name"),
       plus: (await q<{ p: { plus: boolean; status: string | null; comped_until: string | null } }>("select admin_plus_status($1) p", [id]))[0]?.p };
   });
   if (!person) notFound();
@@ -95,6 +96,17 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
       </Card>
 
       <Card className="flex flex-col gap-3">
+        {kids.length ? (<>
+          <SectionLabel>Their athletes</SectionLabel>
+          <ul className="flex flex-col gap-2">
+            {kids.map((k) => (
+              <li key={k.athlete_id}><Link href={`/athlete/${k.athlete_id}`} className="flex min-h-14 flex-col justify-center rounded-lg border border-line px-3 hover:border-gold">
+                <span className="font-semibold">{k.name}</span>
+                <span className="text-[12px] text-muted">{k.programs ?? "No program"}{k.plan_status ? ` · ${k.plan_status}` : ""}</span>
+              </Link></li>
+            ))}
+          </ul>
+        </>) : null}
         <SectionLabel>Account</SectionLabel>
         <form action={setPlatformAdmin}>
           <input type="hidden" name="user" value={id} /><input type="hidden" name="on" value={person.is_admin ? "0" : "1"} />

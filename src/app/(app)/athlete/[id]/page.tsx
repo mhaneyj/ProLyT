@@ -62,6 +62,7 @@ export default async function AthleteProfile({ params, searchParams }: { params:
     insights: a.family ? (await q<{ i: Insights | null }>("select profile_insights($1) i", [id]))[0]?.i ?? null : null,
     pendingParent: a.family ? (await q<{ email: string }>(
       "select email from athlete_links where athlete_id = $1 and kind = 'parent' and used_at is null and expires_at > now() order by created_at desc limit 1", [id]))[0] ?? null : null,
+    parents: !a.family ? await q<{ name: string | null; email: string; phone: string | null }>("select name, email, phone from athlete_parents($1)", [id]) : [],
     note: (await q<{ body: string; focus: string | null; coach: string | null; created_at: string }>(`
       select n.body, n.focus, p.full_name coach, n.created_at from coach_notes n left join profiles p on p.id = n.coach_id
       where n.athlete_id = $1 order by n.created_at desc limit 1`, [id]))[0],
@@ -90,6 +91,18 @@ export default async function AthleteProfile({ params, searchParams }: { params:
       {switcher ?? (isStaff && !a.family ? <Link href="/coach" className="inline-flex min-h-11 items-center text-sm font-semibold">← Today</Link> : null)}
 
       {sp.saved ? <Notice tone="good">Profile saved.</Notice> : null}
+      {d.parents.length ? (
+        <div className="flex flex-col gap-1 rounded-[14px] border border-line bg-panel p-3 text-sm">
+          <span className="font-cond text-[13px] font-extrabold uppercase tracking-[2px] text-soft">Parent / guardian</span>
+          {d.parents.map((p) => (
+            <div key={p.email} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="font-semibold">{p.name ?? p.email}</span>
+              <a href={`mailto:${p.email}`} className="flex min-h-11 items-center text-gold">{p.email}</a>
+              {p.phone ? <a href={`tel:${p.phone}`} className="flex min-h-11 items-center text-gold">{p.phone}</a> : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
       {sp.linked ? <Notice tone="good">{a.self ? "Your login is connected. This profile is yours." : `You're now ${a.first_name}'s parent on ProLyt.`}</Notice> : null}
       {sp.welcome ? <Notice tone="good">Welcome, {a.first_name}. Add a photo, a highlight link and your past teams to make it yours.</Notice> : null}
       {sp.parent === "sent" ? <Notice tone="good">We emailed your parent a link to approve your profile.</Notice> : null}
