@@ -77,18 +77,6 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           <span aria-hidden="true" className="text-gold">→</span>
         </Link>
       ) : null}
-      {can(me, "billing.manage") ? (
-        <Link href="/owner/packs" className="flex min-h-14 items-center justify-between rounded-[14px] border border-line px-4 hover:border-gold">
-          <span><span className="block font-semibold">Session packs</span><span className="block text-[12px] text-muted">Prepaid bundles, like 10 sessions at a discount</span></span>
-          <span aria-hidden="true" className="text-gold">→</span>
-        </Link>
-      ) : null}
-      {can(me, "billing.manage") ? (
-        <Link href="/owner/billing" className="flex min-h-14 items-center justify-between rounded-[14px] border border-line px-4 hover:border-gold">
-          <span><span className="block font-semibold">Your ProLyt plan</span><span className="block text-[12px] text-muted">Starter or Club, and what each includes</span></span>
-          <span aria-hidden="true" className="text-gold">→</span>
-        </Link>
-      ) : null}
       {d.payouts ? (
         <Card>
           <section id="payouts" className="flex scroll-mt-20 flex-col gap-3">
@@ -351,6 +339,18 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <summary className="flex min-h-12 cursor-pointer list-none items-center px-4 font-cond text-[15px] font-extrabold uppercase tracking-[2px] text-soft">More options</summary>
         <div className="flex flex-col gap-4 px-3 pb-3">
           <div className="flex gap-4 px-1 text-sm font-semibold"><Link href="/host" className="flex min-h-11 items-center text-gold">Events and tournaments →</Link><Link href="/owner/coverage" className="flex min-h-11 items-center text-gold">Free spots (coverage) →</Link></div>
+          {can(me, "billing.manage") ? (
+            <Link href="/owner/packs" className="flex min-h-14 items-center justify-between rounded-[14px] border border-line px-4 hover:border-gold">
+              <span><span className="block font-semibold">Session packs</span><span className="block text-[12px] text-muted">Prepaid bundles, like 10 sessions at a discount</span></span>
+              <span aria-hidden="true" className="text-gold">→</span>
+            </Link>
+          ) : null}
+          {can(me, "billing.manage") ? (
+            <Link href="/owner/billing" className="flex min-h-14 items-center justify-between rounded-[14px] border border-line px-4 hover:border-gold">
+              <span><span className="block font-semibold">Your ProLyt plan</span><span className="block text-[12px] text-muted">Starter or Club, and what each includes</span></span>
+              <span aria-hidden="true" className="text-gold">→</span>
+            </Link>
+          ) : null}
       {can(me, "brand.manage") ? <Card id="sponsor">
         <SectionLabel>Card sponsor</SectionLabel>
         <p className="mb-3 mt-1 text-xs text-muted">Sell &ldquo;Presented by&rdquo; to a local business. The money goes to your program, never to an athlete.</p>
