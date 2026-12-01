@@ -31,4 +31,11 @@ describe("seeing a kid's parents", () => {
     expect(r).toHaveLength(1); expect(r[0].name).toBe("Kid Rivera");
     expect((await as(db, OWNER, () => db.query("select * from admin_person_kids($1)", [PARENT]))).rows).toHaveLength(0);
   });
+  it("a parent with no profile name shows the name they signed with, and their kids", async () => {
+    await db.query("update profiles set full_name = email where id = $1", [PARENT]);
+    const r = (await as(db, ADMIN, () => db.query<any>("select * from admin_people('Rivera', 10)"))).rows;
+    expect(r).toHaveLength(1); expect(r[0].full_name).toBe("Pat Rivera");
+    expect(r[0].kid_list).toHaveLength(1); expect(r[0].kid_list[0].name).toBe("Kid Rivera");
+    expect((await as(db, OWNER, () => db.query<any>("select * from program_registrations($1)", [ORG]))).rows[0].parent_name).toBe("Pat Rivera");
+  });
 });
