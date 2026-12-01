@@ -4,7 +4,7 @@ import { OptionalConsents } from "./optional-consents";
 import { GuardianContact, LateFeeBox } from "./contact-fee";
 import { ReadFirst } from "./agreements";
 import { ShirtField } from "./shirt-field";
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { registerAthlete, type RegisterState } from "./actions";
 
@@ -42,9 +42,63 @@ export function RegisterForm({ coveredTeams = [], plans, stripe, sports = ["foot
   const [team, setTeam] = useState(state.values?.covered_team ?? ""); // a covered team replaces the membership
   const young = under13(birth);
   const v = state.values ?? {};
+  const formRef = useRef<HTMLFormElement>(null);
+  const [same, setSame] = useState(v.same === "on"); // the parent is also the emergency contact
+  const [restored, setRestored] = useState<Record<string, string> | null>(null);
+  const KEY = `register-draft:${program}`;
+
+  // Save every answer in this tab as they go, so a refresh, a back button or an error never wipes the form.
+  const save = (fd?: FormData) => {
+    try {
+      const f = fd ?? (formRef.current ? new FormData(formRef.current) : null);
+      if (f) sessionStorage.setItem(KEY, JSON.stringify(Object.fromEntries([...f.entries()].filter(([k, x]) => !k.startsWith("$") && typeof x === "string"))));
+    } catch { /* storage can be blocked; the form still works */ }
+  };
+  useEffect(() => { // restore a saved draft once, when the form first appears
+    try {
+      const raw = sessionStorage.getItem(KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw) as Record<string, string>;
+      setBirth(d.birth ?? ""); setPlan(d.plan ?? ""); setTeam(d.covered_team ?? ""); setSame(d.same === "on");
+      if (d.sport && sports.includes(d.sport)) setSport(d.sport);
+      setRestored(d);
+    } catch { /* ignore a bad draft */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => { // after the restored choices have rendered, fill in the plain fields
+    const f = formRef.current;
+    if (!restored || !f) return;
+    for (const el of Array.from(f.elements)) {
+      if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) || !el.name || el.type === "hidden" || el.name === "birth") continue;
+      if (el instanceof HTMLInputElement && el.type === "checkbox") el.checked = restored[el.name] === "on";
+      else if (restored[el.name] !== undefined) el.value = restored[el.name];
+    }
+  }, [restored]);
+  const first = useRef(true);
+  useEffect(() => { // choices held in React state (plan, team, birth date, "same") are saved once they have rendered
+    if (first.current) { first.current = false; return; }
+    save();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan, team, birth, same, sport, restored]);
+  useEffect(() => { // the server sent an error back: keep everything they typed
+    if (state.error && state.values) save(Object.entries(state.values).reduce((f, [k, x]) => (f.set(k, x), f), new FormData()));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+
+  // Submit without React's automatic form reset, so an error never clears what was typed.
+  function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    if (same) { // the parent is the emergency contact too: no second phone number to type
+      fd.set("emergency_name", String(fd.get("signer") || "").trim() || "Parent or guardian");
+      fd.set("emergency_phone", String(fd.get("guardian_phone") || ""));
+    }
+    save(fd);
+    startTransition(() => action(fd));
+  }
 
   return (
-    <form action={action} className="flex flex-col gap-6" noValidate>
+    <form ref={formRef} onSubmit={submit} onChange={() => save()} className="flex flex-col gap-6">
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-2 font-cond text-[15px] font-extrabold uppercase tracking-[2px] text-soft">1 · Athlete</legend>
         <div className="grid grid-cols-2 gap-3">
@@ -99,11 +153,18 @@ export function RegisterForm({ coveredTeams = [], plans, stripe, sports = ["foot
 
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-2 font-cond text-[15px] font-extrabold uppercase tracking-[2px] text-soft">3 · Safety</legend>
-        <div className="grid grid-cols-2 gap-3">
-          <Field id="emergency_name" text="Emergency contact"><input id="emergency_name" name="emergency_name" defaultValue={v.emergency_name} className={input} required /></Field>
-          <Field id="emergency_phone" text="Their phone"><input id="emergency_phone" name="emergency_phone" defaultValue={v.emergency_phone} type="tel" autoComplete="tel" className={input} required /></Field>
-        </div>
-        <GuardianContact values={v} required />
+        <GuardianContact values={v} required label="Your phone (parent or guardian)">
+        <label className="flex gap-3 text-sm text-soft">
+          <input type="checkbox" name="same" checked={same} onChange={(e) => setSame(e.target.checked)} className="mt-0.5 size-5 flex-none accent-[var(--color-gold)]" />
+          <span>I&apos;m also the emergency contact. Use my name and phone.</span>
+        </label>
+        {!same ? (
+          <div className="grid grid-cols-2 gap-3">
+            <Field id="emergency_name" text="Emergency contact name"><input id="emergency_name" name="emergency_name" defaultValue={v.emergency_name} autoComplete="off" className={input} required /></Field>
+            <Field id="emergency_phone" text="Emergency contact phone"><input id="emergency_phone" name="emergency_phone" defaultValue={v.emergency_phone} type="tel" autoComplete="off" className={input} required /></Field>
+          </div>
+        ) : null}
+        </GuardianContact>
         <Field id="allergies" text="Allergies (optional)"><input id="allergies" name="allergies" defaultValue={v.allergies} className={input} /></Field>
         <Field id="conditions" text="Medical notes for coaches (optional)" hint="Seen only by you and the program's coaches.">
           <textarea id="conditions" name="conditions" defaultValue={v.conditions} rows={2} className={`${input} py-2`} />
@@ -114,7 +175,7 @@ export function RegisterForm({ coveredTeams = [], plans, stripe, sports = ["foot
         <legend className="mb-2 font-cond text-[15px] font-extrabold uppercase tracking-[2px] text-soft">4 · Agreements</legend>
         <ReadFirst program={program} hasCommitment={!!policy} hasFees={regFeeCents > 0 || lateFeeCents > 0 || plans.length > 0} />
         <label className="flex gap-3 text-sm text-soft">
-          <input type="checkbox" name="agree" defaultChecked={v.agree === "on"} className="mt-0.5 size-5 flex-none accent-[var(--color-gold)]" />
+          <input type="checkbox" name="agree" required defaultChecked={v.agree === "on"} className="mt-0.5 size-5 flex-none accent-[var(--color-gold)]" />
           <span>I have read and agree to the participation terms, liability waiver and family privacy notice{plans.length || regFeeCents || lateFeeCents ? ", and the fees and billing terms" : ""}.</span>
         </label>
         <label className="flex gap-3 text-sm text-soft">
@@ -125,7 +186,7 @@ export function RegisterForm({ coveredTeams = [], plans, stripe, sports = ["foot
         {lateFeeCents > 0 && plan && !team ? <LateFeeBox cents={lateFeeCents} values={v} /> : null}
         {young ? (
           <label className="flex gap-3 rounded-lg border border-gold p-3 text-sm text-soft">
-            <input type="checkbox" name="verify" defaultChecked={v.verify === "on"} className="mt-0.5 size-5 flex-none accent-[var(--color-gold)]" />
+            <input type="checkbox" name="verify" required defaultChecked={v.verify === "on"} className="mt-0.5 size-5 flex-none accent-[var(--color-gold)]" />
             <span>My athlete is under 13. I confirm I am their parent or legal guardian and consent to the program collecting the information above. My card payment is used to verify this.</span>
           </label>
         ) : null}

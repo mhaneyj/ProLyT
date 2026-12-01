@@ -4,13 +4,14 @@ const input = "min-h-12 w-full rounded-md border border-[#333] bg-[#111] px-3 te
 const label = "mb-1.5 block text-sm text-soft";
 
 /** Parent phone and mailing address. The phone is required on a new registration. */
-export function GuardianContact({ values, required = false, idp = "g" }: { values: Record<string, string>; required?: boolean; idp?: string }) {
+export function GuardianContact({ values, required = false, idp = "g", label: text, children }: { values: Record<string, string>; required?: boolean; idp?: string; label?: string; children?: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-3">
       <div>
-        <label htmlFor={`${idp}-phone`} className={label}>Parent or guardian phone{required ? "" : " (optional)"}</label>
+        <label htmlFor={`${idp}-phone`} className={label}>{text ?? "Parent or guardian phone"}{required ? "" : " (optional)"}</label>
         <input id={`${idp}-phone`} name="guardian_phone" type="tel" autoComplete="tel" defaultValue={values.guardian_phone} className={input} required={required} />
       </div>
+      {children}
       <div>
         <label htmlFor={`${idp}-street`} className={label}>Mailing address (optional)</label>
         <input id={`${idp}-street`} name="street" autoComplete="street-address" defaultValue={values.street} className={input} />
