@@ -123,6 +123,17 @@ export async function setDisabled(form: FormData) {
   await adminRun(`/admin/people/${user}`, off ? "Account turned off and signed out everywhere." : "Account turned back on.", "select admin_disable_user($1, $2)", [user, off]);
 }
 
+export async function deleteUser(form: FormData) {
+  const user = String(form.get("user"));
+  if (String(form.get("confirm")).trim() !== "DELETE") back(`/admin/people/${user}`, { error: "Type DELETE to confirm." });
+  const me = await requirePlatformAdmin();
+  let error: string | null = null;
+  try { await asUser(me.id, (q) => q("select admin_delete_user($1)", [user])); } catch (e) { error = dbMessage(e); }
+  revalidatePath("/", "layout");
+  if (error) back(`/admin/people/${user}`, { error });
+  back("/admin/people", { ok: "Account deleted." });
+}
+
 export async function createInvite(form: FormData) {
   const me = await requirePlatformAdmin();
   const org = String(form.get("org"));

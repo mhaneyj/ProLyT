@@ -5,7 +5,7 @@ import { asUser } from "@/lib/db";
 import { shortDate } from "@/lib/domain/format";
 import { Card, Notice, Pill, SectionLabel } from "@/components/ui";
 import { PermFields } from "@/components/perm-editor";
-import { compPlus, saveStaffPerms, setDisabled, setMember, setPlatformAdmin } from "../../actions";
+import { compPlus, saveStaffPerms, deleteUser, setDisabled, setMember, setPlatformAdmin } from "../../actions";
 import { AdminTabs } from "../../tabs";
 import type { Person } from "../page";
 
@@ -109,6 +109,17 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
               {person.disabled ? "Turn account back on" : "Turn off account (signs them out everywhere)"}
             </button>
           </form>
+        ) : null}
+        {!self && !person.is_admin ? (
+          <details className="rounded-md border border-bad/50">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center px-3 text-sm font-semibold text-bad">Delete account permanently…</summary>
+            <form action={deleteUser} className="flex flex-col gap-2 px-3 pb-3">
+              <p className="text-xs text-muted">Removes this person, the athletes only they guard, and everything they posted. Can&apos;t be undone. Accounts with payment history are refused: turn those off instead.</p>
+              <input type="hidden" name="user" value={id} />
+              <input name="confirm" placeholder="Type DELETE" aria-label="Type DELETE to confirm" autoComplete="off" className="min-h-11 rounded-md border border-line bg-panel px-3 text-sm" />
+              <button className={`${btn} w-full bg-bad text-ink`}>Delete forever</button>
+            </form>
+          </details>
         ) : null}
         <p className="text-xs text-muted">ProLyt admins control every program, person and permission. People listed in the PLATFORM_ADMIN_EMAILS setting always keep admin access.</p>
       </Card>
