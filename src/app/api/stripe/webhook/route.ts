@@ -92,7 +92,7 @@ export async function POST(request: NextRequest) {
         const periodEnd = inv.lines?.data?.[0]?.period?.end;
         await q("update memberships set status = 'active', current_period_end = coalesce(to_timestamp($2), current_period_end) where id = $1",
           [ms.id, periodEnd ?? null]);
-        await q(`insert into payments (org_id, membership_id, amount_cents, platform_fee_cents, status, stripe_invoice_id)
+        if (inv.amount_paid > 0) await q(`insert into payments (org_id, membership_id, amount_cents, platform_fee_cents, status, stripe_invoice_id)
                  values ($1, $2, $3, $4, 'paid', $5) on conflict (stripe_invoice_id) do nothing`,
           [ms.org_id, ms.id, inv.amount_paid, feeOfCharged(inv.amount_paid, ms.paid_by), inv.id]);
         const fee = await processingFee(inv.id!, account);

@@ -14,8 +14,8 @@ async function start(request: NextRequest, athleteId: string | null) {
   if (!stripeConfigured) return NextResponse.redirect(`${base}/family?error=${encodeURIComponent("Online payments aren't switched on yet. Your coach will tell you how to pay.")}`, 303);
 
   const m = await asUser(uid, async (q) => {
-    const [row] = await q<{ membership_id: string; org_id: string; program: string; plan: string; price_cents: number; first_name: string; email: string | null; reg: number | null; sib: number; reg_paid: boolean }>(
-      `select ms.id membership_id, p.org_id, o.name program, p.name plan, p.price_cents, a.first_name, pr.email, o.registration_fee_cents reg,
+    const [row] = await q<{ membership_id: string; org_id: string; program: string; plan: string; price_cents: number; first_name: string; email: string | null; reg: number | null; sib: number; reg_paid: boolean; bill_from: string | null }>(
+      `select ms.id membership_id, p.org_id, o.name program, p.name plan, p.price_cents, a.first_name, pr.email, o.registration_fee_cents reg, to_char(o.billing_starts_on, 'YYYY-MM-DD') bill_from,
          case when exists (select 1 from guardians g2 join memberships m3 on m3.athlete_id = g2.athlete_id join plans p3 on p3.id = m3.plan_id
            where g2.user_id = $2 and g2.athlete_id <> a.id and p3.org_id = p.org_id and m3.status in ('active', 'past_due')) then coalesce(o.sibling_discount_cents, 0) else 0 end sib,
          exists (select 1 from memberships m2 join plans p2 on p2.id = m2.plan_id where m2.athlete_id = a.id and p2.org_id = p.org_id and m2.registration_fee_cents > 0) reg_paid
@@ -50,6 +50,9 @@ async function start(request: NextRequest, athleteId: string | null) {
   // A one-time registration fee, charged with the first payment and never again for this athlete in this program.
   const regCents = !m.reg_paid && (m.reg ?? 0) > 0 ? m.reg! : 0;
   const regFeeCents = regCents && f.paid_by === "family" ? priceWithFee(regCents, "family").feeCents : 0;
+  // A program that starts billing on a set date charges only the registration now; Stripe needs the trial to end at least 48 hours out.
+  const trialEnd = m.bill_from ? Math.floor(Date.parse(`${m.bill_from}T08:00:00Z`) / 1000) : null;
+  const delayBilling = trialEnd !== null && trialEnd > Math.floor(Date.now() / 1000) + 3 * 86400;
   await asService((q) => q("update memberships set fee_paid_by = $2 where id = $1", [m.membership_id, f.paid_by]));
 
   const session = await stripe().checkout.sessions.create({
@@ -76,6 +79,7 @@ async function start(request: NextRequest, athleteId: string | null) {
     metadata: { membership_id: m.membership_id, org_id: m.org_id, ...(regCents ? { registration_fee_cents: String(regCents) } : {}) },
     subscription_data: {
       metadata: { membership_id: m.membership_id, org_id: m.org_id },
+      ...(delayBilling ? { trial_end: trialEnd! } : {}),
       ...(charge.direct ? { application_fee_percent: applicationFeePercent(f.paid_by) } : {}),
     },
     success_url: `${base}/family?paid=1`,

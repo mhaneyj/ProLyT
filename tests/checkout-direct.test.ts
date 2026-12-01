@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const create = vi.fn(async () => ({ url: "https://checkout.stripe.test/s" }));
+let billFrom: string | null = null;
 let charge: { direct: boolean; account: string | null; ready: boolean } = { direct: true, account: "acct_A2E", ready: true };
 
 vi.mock("@/lib/auth", () => ({ currentUserId: async () => "u1" }));
@@ -16,7 +17,7 @@ vi.mock("@/lib/db", () => ({
   asService: async () => [],
   asUser: async (_u: string, fn: (q: (sql: string) => Promise<unknown[]>) => Promise<unknown>) =>
     fn(async (sql: string) => {
-      if (sql.includes("from memberships ms")) return [{ membership_id: "m1", org_id: "o1", program: "Game-Fit Loomis", plan: "Standard", price_cents: 20000, first_name: "Sam", email: "p@x.test", reg: 5000, sib: 0, reg_paid: false }];
+      if (sql.includes("from memberships ms")) return [{ membership_id: "m1", org_id: "o1", program: "Game-Fit Loomis", plan: "Standard", price_cents: 20000, first_name: "Sam", email: "p@x.test", reg: 5000, sib: 0, reg_paid: false, bill_from: billFrom }];
       if (sql.includes("age_verifications")) return [{ need: false }];
       if (sql.includes("has_feature")) return [{ enabled: true, paid_by: "program" }];
       return [];
@@ -28,7 +29,7 @@ import { GET } from "../src/app/api/stripe/checkout/route";
 const call = () => (GET as unknown as (r: unknown) => Promise<Response>)({ nextUrl: new URL("https://app.test/api/stripe/checkout?athlete_id=a1"), headers: new Headers() });
 
 describe("membership checkout for a program paid directly", () => {
-  beforeEach(() => { create.mockClear(); charge = { direct: true, account: "acct_A2E", ready: true }; });
+  beforeEach(() => { billFrom = null; create.mockClear(); charge = { direct: true, account: "acct_A2E", ready: true }; });
 
   it("charges on the program's own Stripe account and takes ProLyt's fee as an application fee", async () => {
     const res = await call();
@@ -55,5 +56,20 @@ describe("membership checkout for a program paid directly", () => {
     const [params, opts] = create.mock.calls[0] as unknown as [Record<string, any>, unknown];
     expect(opts).toBeUndefined();
     expect(params.subscription_data.application_fee_percent).toBeUndefined();
+  });
+
+  it("starts monthly billing on the program's date but still charges registration now", async () => {
+    billFrom = "2999-01-01";
+    await call();
+    const [params] = create.mock.calls[0] as unknown as [Record<string, any>];
+    expect(params.subscription_data.trial_end).toBe(Date.parse("2999-01-01T08:00:00Z") / 1000);
+    expect(params.line_items.map((l: any) => l.price_data.unit_amount)).toEqual([20000, 5000]);
+  });
+
+  it("bills right away once the start date has passed", async () => {
+    billFrom = "2000-01-01";
+    await call();
+    const [params] = create.mock.calls[0] as unknown as [Record<string, any>];
+    expect(params.subscription_data.trial_end).toBeUndefined();
   });
 });
