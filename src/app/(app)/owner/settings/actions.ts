@@ -227,6 +227,20 @@ export async function saveRegistrationFee(form: FormData) {
   back({ ok: cents ? "Registration fee saved. New paid registrations will be charged it once, with the first payment." : "Registration fee turned off." });
 }
 
+export async function saveSiblingDiscount(form: FormData) {
+  const me = await requireRole("owner");
+  const raw = String(form.get("dollars") ?? "").trim().replace(/^\$/, "");
+  if (raw && !/^\d{1,4}(\.\d{1,2})?$/.test(raw)) back({ error: "Enter the discount in dollars, like 10" });
+  const cents = raw ? Math.round(Number(raw) * 100) : 0;
+  try {
+    await asUser(me.id, (q) => q("select set_sibling_discount($1, $2)", [me.orgId, cents]));
+  } catch (e) {
+    back({ error: dbMessage(e) });
+  }
+  revalidatePath("/owner/settings");
+  back({ ok: cents ? "Sibling discount saved. It applies to each additional child's next checkout." : "Sibling discount turned off." });
+}
+
 export async function saveLocation(form: FormData) {
   const me = await requireRole("owner");
   const id = String(form.get("id") ?? "");

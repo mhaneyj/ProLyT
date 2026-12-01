@@ -16,7 +16,7 @@ vi.mock("@/lib/db", () => ({
   asService: async () => [],
   asUser: async (_u: string, fn: (q: (sql: string) => Promise<unknown[]>) => Promise<unknown>) =>
     fn(async (sql: string) => {
-      if (sql.includes("from memberships ms")) return [{ membership_id: "m1", org_id: "o1", program: "Game-Fit Loomis", plan: "Standard", price_cents: 20000, first_name: "Sam", email: "p@x.test", reg: 5000, reg_paid: false }];
+      if (sql.includes("from memberships ms")) return [{ membership_id: "m1", org_id: "o1", program: "Game-Fit Loomis", plan: "Standard", price_cents: 20000, first_name: "Sam", email: "p@x.test", reg: 5000, sib: 0, reg_paid: false }];
       if (sql.includes("age_verifications")) return [{ need: false }];
       if (sql.includes("has_feature")) return [{ enabled: true, paid_by: "program" }];
       return [];

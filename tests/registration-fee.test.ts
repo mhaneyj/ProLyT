@@ -48,8 +48,8 @@ beforeAll(async () => {
 });
 
 describe("registration fee", () => {
-  it("Game-Fit Loomis ships with a $50 registration fee", async () => {
-    expect((await db.query<{ c: number }>("select registration_fee_cents c from orgs where id=$1", [ORG])).rows[0].c).toBe(5000);
+  it("Game-Fit Loomis ships with a $75 registration fee", async () => {
+    expect((await db.query<{ c: number }>("select registration_fee_cents c from orgs where id=$1", [ORG])).rows[0].c).toBe(7500);
   });
   it("only the owner can change it, within $0 to $1,000", async () => {
     await expect(as(db, COACH, () => db.query("select set_registration_fee($1, 5000)", [ORG]))).rejects.toThrow(/Only the program owner/);

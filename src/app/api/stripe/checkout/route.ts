@@ -14,8 +14,10 @@ async function start(request: NextRequest, athleteId: string | null) {
   if (!stripeConfigured) return NextResponse.redirect(`${base}/family?error=${encodeURIComponent("Online payments aren't switched on yet. Your coach will tell you how to pay.")}`, 303);
 
   const m = await asUser(uid, async (q) => {
-    const [row] = await q<{ membership_id: string; org_id: string; program: string; plan: string; price_cents: number; first_name: string; email: string | null; reg: number | null; reg_paid: boolean }>(
+    const [row] = await q<{ membership_id: string; org_id: string; program: string; plan: string; price_cents: number; first_name: string; email: string | null; reg: number | null; sib: number; reg_paid: boolean }>(
       `select ms.id membership_id, p.org_id, o.name program, p.name plan, p.price_cents, a.first_name, pr.email, o.registration_fee_cents reg,
+         case when exists (select 1 from guardians g2 join memberships m3 on m3.athlete_id = g2.athlete_id join plans p3 on p3.id = m3.plan_id
+           where g2.user_id = $2 and g2.athlete_id <> a.id and p3.org_id = p.org_id and m3.status in ('active', 'past_due')) then coalesce(o.sibling_discount_cents, 0) else 0 end sib,
          exists (select 1 from memberships m2 join plans p2 on p2.id = m2.plan_id where m2.athlete_id = a.id and p2.org_id = p.org_id and m2.registration_fee_cents > 0) reg_paid
        from memberships ms join athletes a on a.id = ms.athlete_id join plans p on p.id = ms.plan_id
        join orgs o on o.id = p.org_id
@@ -42,7 +44,9 @@ async function start(request: NextRequest, athleteId: string | null) {
   // A program that is paid directly takes the money on its own Stripe account, once that account is ready.
   const charge = await programCharge(m.org_id);
   if (!charge.ready) return NextResponse.redirect(`${base}/family?chosen=1&error=${encodeURIComponent("This program is finishing its payment setup. Your spot is saved; your coach will tell you when you can pay.")}`, 303);
-  const { feeCents } = priceWithFee(m.price_cents, f.paid_by);
+  // Each additional child in a family pays the program's sibling discount less per month.
+  const monthly = Math.max(0, m.price_cents - m.sib);
+  const { feeCents } = priceWithFee(monthly, f.paid_by);
   // A one-time registration fee, charged with the first payment and never again for this athlete in this program.
   const regCents = !m.reg_paid && (m.reg ?? 0) > 0 ? m.reg! : 0;
   const regFeeCents = regCents && f.paid_by === "family" ? priceWithFee(regCents, "family").feeCents : 0;
@@ -55,9 +59,9 @@ async function start(request: NextRequest, athleteId: string | null) {
       quantity: 1,
       price_data: {
         currency: "usd",
-        unit_amount: m.price_cents,
+        unit_amount: monthly,
         recurring: { interval: "month" },
-        product_data: { name: `${m.program} · ${m.plan} membership · ${m.first_name}` },
+        product_data: { name: `${m.program} · ${m.plan} membership · ${m.first_name}${m.sib ? " (sibling discount)" : ""}` },
       },
     }, ...(regCents ? [{
       quantity: 1,
