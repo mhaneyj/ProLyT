@@ -4,13 +4,14 @@ import { useActionState, useState } from "react";
 import { connectAthlete, type RegisterState } from "./actions";
 import { PolicyBlock, type Policy } from "./policy";
 import { ReadFirst } from "./agreements";
+import { ShirtField } from "./shirt-field";
 import { OptionalConsents } from "./optional-consents";
 import { GuardianContact, LateFeeBox } from "./contact-fee";
 
 type Plan = { id: string; name: string; price_cents: number };
 const input = "min-h-12 w-full rounded-md border border-[#333] bg-[#111] px-3 text-cream";
 
-export function ConnectForm({ athletes, plans, policy = null, program = "the program", lateFeeCents = 0, regFeeCents = 0 }: { athletes: { id: string; first_name: string; last_name: string; programs: string | null }[]; plans: Plan[]; policy?: Policy | null; program?: string; lateFeeCents?: number; regFeeCents?: number }) {
+export function ConnectForm({ athletes, plans, policy = null, program = "the program", lateFeeCents = 0, regFeeCents = 0, shirt = false }: { shirt?: boolean; athletes: { id: string; first_name: string; last_name: string; programs: string | null }[]; plans: Plan[]; policy?: Policy | null; program?: string; lateFeeCents?: number; regFeeCents?: number }) {
   const [state, action, pending] = useActionState<RegisterState, FormData>(connectAthlete, {});
   const v = state.values ?? {};
   const [plan, setPlan] = useState(v.plan ?? "");
@@ -31,6 +32,7 @@ export function ConnectForm({ athletes, plans, policy = null, program = "the pro
           {plans.map((p) => <option key={p.id} value={p.id}>{p.name} · ${p.price_cents / 100}/mo</option>)}
         </select>
       </div>
+      {shirt ? <ShirtField id="c-shirt" value={v.shirt} className={input} /> : null}
       <ReadFirst program={program} hasCommitment={!!policy} hasFees={regFeeCents > 0 || lateFeeCents > 0 || plans.length > 0} />
       <label className="flex gap-3 text-sm text-soft">
         <input type="checkbox" name="agree" defaultChecked={v.agree === "on"} className="mt-0.5 size-5 flex-none accent-[var(--color-gold)]" />

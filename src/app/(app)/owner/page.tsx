@@ -143,7 +143,7 @@ export default async function Owner() {
 
   return (
     <>
-      <div className="flex items-end justify-between gap-3"><Title sub={live ? "Last 30 days." : undefined}>Dashboard</Title><span className="flex gap-4"><Link href="/host" className="min-h-11 pb-1 text-sm font-semibold">Events</Link><Link href="/owner/coverage" className="min-h-11 pb-1 text-sm font-semibold">Coverage</Link><Link href="/owner/settings" className="min-h-11 pb-1 text-sm font-semibold">Settings</Link></span></div>
+      <div className="flex items-end justify-between gap-3"><Title sub={live ? "Last 30 days." : undefined}>Dashboard</Title><span className="flex gap-4"><Link href="/owner/registrations" className="min-h-11 pb-1 text-sm font-semibold">Registrations</Link><Link href="/host" className="min-h-11 pb-1 text-sm font-semibold">Events</Link><Link href="/owner/coverage" className="min-h-11 pb-1 text-sm font-semibold">Coverage</Link><Link href="/owner/settings" className="min-h-11 pb-1 text-sm font-semibold">Settings</Link></span></div>
       <Launch s={d.setup} pay={pay} />
       {d.ageWaiting ? (
         <Link href="/owner/age-checks" className="flex items-center gap-3 rounded-[14px] border border-gold/60 bg-gold/[0.07] p-4 hover:border-gold">

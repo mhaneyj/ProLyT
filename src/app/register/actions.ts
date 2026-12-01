@@ -10,6 +10,7 @@ import { asUser, dbMessage } from "@/lib/db";
 import { ageOn } from "@/lib/domain/format";
 import { stripeConfigured } from "@/lib/stripe";
 import { currentOrgSlug } from "@/lib/org";
+import { isShirtSize } from "@/lib/registrations";
 
 const schema = z.object({
   first: z.string().trim().min(1, "Enter the athlete's first name"),
@@ -39,6 +40,7 @@ const schema = z.object({
   state: z.string().trim().max(30).optional(),
   zip: z.string().trim().max(12).optional(),
   late_fee: z.string().optional(),
+  shirt: z.string().optional(),
 });
 
 /** Programs with memberships have no free tier: the family must pick one to register. Checked on the server. */
@@ -97,8 +99,9 @@ async function register(form: FormData): Promise<RegisterState | void> {
   try {
     athleteId = await asUser(me.id, async (q) => {
       const slug = await currentOrgSlug();
-      const [org] = await q<{ id: string; app: boolean }>("select id, application_enabled app from orgs where slug = $1", [slug]);
+      const [org] = await q<{ id: string; app: boolean; shirt: boolean }>("select id, application_enabled app, shirt_included shirt from orgs where slug = $1", [slug]);
       if (!org) throw new Error("Program not found");
+      if (org.shirt && !isShirtSize(d.shirt)) throw new Error("Choose a T-shirt size.");
       wantsApp = org.app;
       if (!d.covered_team) await requirePlan(q, org.id, d.plan || undefined);
       await requireCommitment(q, org.id, d.commit);
@@ -112,6 +115,7 @@ async function register(form: FormData): Promise<RegisterState | void> {
       await q("select set_guardian_contact($1, $2, $3, $4, $5, $6)", [r.id, d.guardian_phone, d.street || null, d.city || null, d.state || null, d.zip || null]);
       if (d.plan) await q("select accept_late_fee($1, $2, $3)", [r.id, org.id, d.signer]);
       await q("select set_optional_consents($1, $2, null, $3, $4, $5, $6)", [r.id, org.id, d.promo === "on", d.sms === "on", d.sms_phone || null, d.signer]);
+      if (org.shirt) await q("select set_shirt_size($1, $2, $3)", [r.id, org.id, d.shirt]);
       if (d.sport) await q("select set_athlete_sport($1, $2)", [r.id, d.sport]);
       if (d.covered_team) await q("select request_covered_team($1, $2)", [r.id, d.covered_team]);
       return r.id;
@@ -145,6 +149,7 @@ const connectSchema = z.object({
   state: z.string().trim().max(30).optional(),
   zip: z.string().trim().max(12).optional(),
   late_fee: z.string().optional(),
+  shirt: z.string().optional(),
 });
 
 /** Connects an athlete who already has a ProLyt profile to this program. */
@@ -159,13 +164,15 @@ export async function connectAthlete(prev: RegisterState, form: FormData): Promi
   let wantsApp = false;
   try {
     await asUser(me.id, async (q) => {
-      const [org] = await q<{ id: string; app: boolean }>("select id, application_enabled app from orgs where slug = $1", [await currentOrgSlug()]);
+      const [org] = await q<{ id: string; app: boolean; shirt: boolean }>("select id, application_enabled app, shirt_included shirt from orgs where slug = $1", [await currentOrgSlug()]);
       if (!org) throw new Error("Program not found");
+      if (org.shirt && !isShirtSize(d.shirt)) throw new Error("Choose a T-shirt size.");
       wantsApp = org.app && !(await q("select 1 from athlete_applications where athlete_id = $1 and org_id = $2 and completed_at is not null", [d.athlete, org.id])).length;
       await requirePlan(q, org.id, d.plan || undefined);
       await requireCommitment(q, org.id, d.commit);
       await requireLateFee(q, org.id, d.plan || undefined, d.late_fee);
       await q("select connect_athlete($1, $2, $3, $4, $5)", [org.id, d.athlete, d.plan || null, d.signer, d.media === "on"]);
+      if (org.shirt) await q("select set_shirt_size($1, $2, $3)", [d.athlete, org.id, d.shirt]);
       await q("select accept_program_policy($1, $2, $3)", [d.athlete, org.id, d.signer]);
       if (d.plan) await q("select accept_late_fee($1, $2, $3)", [d.athlete, org.id, d.signer]);
       // Only touch contact details if the parent typed some; this never wipes what is already saved.

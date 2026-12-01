@@ -3,6 +3,7 @@ import { PolicyBlock, type Policy } from "./policy";
 import { OptionalConsents } from "./optional-consents";
 import { GuardianContact, LateFeeBox } from "./contact-fee";
 import { ReadFirst } from "./agreements";
+import { ShirtField } from "./shirt-field";
 import { useActionState, useState } from "react";
 import Link from "next/link";
 import { registerAthlete, type RegisterState } from "./actions";
@@ -33,7 +34,7 @@ function under13(birth: string) {
 const PLACEHOLDER: Record<string, string> = { hockey: "C, LW, RW, D, G", football: "OL, WR, QB…" };
 const title = (x: string) => x.replace(/\b\w/g, (c) => c.toUpperCase());
 
-export function RegisterForm({ coveredTeams = [], plans, stripe, sports = ["football"], policy = null, program = "the program", lateFeeCents = 0, regFeeCents = 0 }: { coveredTeams?: { id: string; name: string; note: string | null }[]; plans: Plan[]; stripe: boolean; sports?: string[]; policy?: Policy | null; program?: string; lateFeeCents?: number; regFeeCents?: number }) {
+export function RegisterForm({ coveredTeams = [], plans, stripe, sports = ["football"], policy = null, program = "the program", lateFeeCents = 0, regFeeCents = 0, shirt = false }: { shirt?: boolean; coveredTeams?: { id: string; name: string; note: string | null }[]; plans: Plan[]; stripe: boolean; sports?: string[]; policy?: Policy | null; program?: string; lateFeeCents?: number; regFeeCents?: number }) {
   const [sport, setSport] = useState(sports[0]);
   const [state, action, pending] = useActionState<RegisterState, FormData>(registerAthlete, {});
   const [birth, setBirth] = useState(state.values?.birth ?? "");
@@ -65,6 +66,7 @@ export function RegisterForm({ coveredTeams = [], plans, stripe, sports = ["foot
           <Field id="grad_year" text="Class of"><input id="grad_year" name="grad_year" defaultValue={v.grad_year} inputMode="numeric" placeholder="2030" className={input} /></Field>
         </div>
         <Field id="school" text="School" hint="Only coaches see this. It's never shown publicly."><input id="school" name="school" defaultValue={v.school} className={input} /></Field>
+        {shirt ? <ShirtField id="shirt" value={v.shirt} className={input} /> : null}
       </fieldset>
 
       <fieldset className="flex flex-col gap-2">
