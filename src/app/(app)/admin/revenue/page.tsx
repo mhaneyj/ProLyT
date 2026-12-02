@@ -36,11 +36,17 @@ export default async function Revenue() {
         <div className="tabular font-display text-[44px] leading-none text-gold">{money(r.fees_month)}</div>
         <div className="mt-1 text-sm text-soft">{feePercent()} of the {money(r.gmv_month)} programs collected this month.</div>
       </Card>
-      <div className="grid grid-cols-2 gap-2">
-        <Stat label="Earned, all time" value={money(r.fees_all + r.season_fees_paid)} />
-        <Stat label="Expected each month once billing starts" value={money(projected)} tone="good" />
-      </div>
-      <p className="text-xs text-muted">All time = platform fees ({money(r.fees_all)}) + season fees ({money(r.season_fees_paid)}). Expected each month = {feePercent()} of what all active members will be billed every month ({money(r.mrr_cents)}).</p>
+      <Card>
+        <div className="text-sm text-muted">Monthly recurring revenue</div>
+        <div className="tabular font-display text-[44px] leading-none">{money(r.mrr_cents)}<span className="text-[18px] text-muted"> /mo</span></div>
+        <div className="mt-1 text-sm text-soft">What all active members are billed every month (first charge Jan 1, 2027).</div>
+        <dl className="mt-3 grid grid-cols-2 gap-2 text-center">
+          <div><dd className="tabular font-display text-[24px] leading-none text-gold">{money(projected)}</dd><dt className="mt-1 text-[11px] text-muted">ProLyt&apos;s {feePercent()} per month</dt></div>
+          <div><dd className="tabular font-display text-[24px] leading-none">{money(r.mrr_cents * 12)}</dd><dt className="mt-1 text-[11px] text-muted">Per year at this pace</dt></div>
+        </dl>
+      </Card>
+      <Stat label="Earned so far, all time" value={money(r.fees_all + r.season_fees_paid)} />
+      <p className="text-xs text-muted">Earned so far = platform fees ({money(r.fees_all)}) + season fees ({money(r.season_fees_paid)}). Monthly recurring counts active and past-due members only; families who haven&apos;t finished registering aren&apos;t included.</p>
       <Link href="/admin/licenses" className="inline-flex min-h-11 items-center text-sm font-semibold text-gold">Season fees{r.season_fees_due ? ` · ${money(r.season_fees_due)} unpaid` : ""} →</Link>
 
       <SectionLabel>Every payment</SectionLabel>
