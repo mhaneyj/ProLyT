@@ -8,7 +8,7 @@ import { deletePlan, savePlan, setPlanActive, setPlanLimit } from "./actions";
 
 export const metadata = { title: "Training plans" };
 
-type Plan = { id: string; name: string; price_cents: number; sessions_per_week: number | null; description: string | null; includes: string[]; featured: boolean; active: boolean; families: number; min_grade: number | null; max_grade: number | null; seat_cap: number | null; seat_group: string | null; taken: number };
+type Plan = { id: string; name: string; price_cents: number; sessions_per_week: number | null; description: string | null; includes: string[]; featured: boolean; active: boolean; families: number; min_grade: number | null; max_grade: number | null; seat_cap: number | null; seat_group: string | null; taken: number; class_only: boolean };
 
 const input = "min-h-11 w-full rounded-md border border-line bg-panel px-3 text-sm";
 
@@ -40,6 +40,7 @@ function PlanForm({ p }: { p?: Plan }) {
         <textarea name="description" maxLength={300} rows={2} defaultValue={p?.description ?? ""} placeholder="For athletes who want steady progress: speed, footwork and position skills twice a week." className={`${input} py-2`} /></label>
       <label className="flex flex-col gap-1 text-sm font-semibold">What&apos;s included <span className="font-normal text-muted">One per line, up to 8.</span>
         <textarea name="includes" rows={4} defaultValue={p?.includes.join("\n") ?? ""} placeholder={"2 small-group sessions a week\nSpeed and agility testing every month\nPosition work with a coach\nResults on the Player Card"} className={`${input} py-2`} /></label>
+      <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="class_only" defaultChecked={p?.class_only} className="size-5 accent-[var(--color-gold)]" /> Class only: covers just the sessions attached to this plan, not the general schedule</label>
       <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="featured" defaultChecked={p?.featured} className="size-5 accent-[var(--color-gold)]" /> Mark as &quot;Most popular&quot;</label>
       <button className="min-h-11 rounded-md bg-gold font-bold text-on-gold">{p ? "Save plan" : "Add plan"}</button>
     </form>
@@ -50,7 +51,7 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
   const sp = await searchParams;
   const me = await requirePerm("billing.manage");
   const [plans, limit] = await asUser(me.id, async (q) => [await q<Plan>(`
-    select p.id, p.name, p.price_cents, p.sessions_per_week, p.description, p.includes, p.featured, p.active, p.min_grade, p.max_grade, p.seat_cap, p.seat_group, plan_seats_taken(p.id) taken,
+    select p.id, p.name, p.price_cents, p.sessions_per_week, p.description, p.includes, p.featured, p.active, p.min_grade, p.max_grade, p.seat_cap, p.seat_group, plan_seats_taken(p.id) taken, p.class_only,
       (select count(*)::int from memberships m where m.plan_id = p.id and m.status in ('active', 'pending', 'past_due')) families
     from plans p where p.org_id = $1 order by p.active desc, p.sort, p.price_cents`, [me.orgId]),
     (await q<{ plan_limit: "allow" | "block" | "charge"; extra_price_cents: number | null }>("select plan_limit, extra_price_cents from orgs where id = $1", [me.orgId]))[0]] as const);
@@ -70,7 +71,7 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
             <div>
               <div className="flex flex-wrap items-center gap-2 font-semibold">{p.name}
                 {p.featured ? <Pill tone="gold">Most popular</Pill> : null}{!p.active ? <Pill>Off</Pill> : null}</div>
-              <div className="text-[13px] text-muted">{money(p.price_cents)}/mo{p.sessions_per_week ? ` · ${p.sessions_per_week}× a week` : ""} · {p.families} famil{p.families === 1 ? "y" : "ies"}{p.min_grade !== null || p.max_grade !== null ? ` · grades ${p.min_grade ?? 0}–${p.max_grade ?? 12} only` : ""}{p.seat_cap ? ` · ${p.taken} of ${p.seat_cap} seats${p.seat_group ? " (shared)" : ""}` : ""}</div>
+              <div className="text-[13px] text-muted">{money(p.price_cents)}/mo{p.sessions_per_week ? ` · ${p.sessions_per_week}× a week` : ""} · {p.families} famil{p.families === 1 ? "y" : "ies"}{p.min_grade !== null || p.max_grade !== null ? ` · grades ${p.min_grade ?? 0}–${p.max_grade ?? 12} only` : ""}{p.class_only ? " · class only" : ""}{p.seat_cap ? ` · ${p.taken} of ${p.seat_cap} seats${p.seat_group ? " (shared)" : ""}` : ""}</div>
             </div>
           </div>
           {p.description ? <p className="text-sm text-soft">{p.description}</p> : <p className="text-[13px] text-bad">Add a description so families know what they get.</p>}

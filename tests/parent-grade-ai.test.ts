@@ -70,3 +70,26 @@ describe("plan seat caps", () => {
     await expect(as(db, P, () => db.query("select choose_plan($1,$2)", [kid6, b]))).rejects.toThrow(/full/);
   });
 });
+
+describe("class-only plans", () => {
+  it("a class-only member can't book the general schedule but can book their class", async () => {
+    const U = "10000000-0000-0000-0000-0000000000d3";
+    await addUser(db, U);
+    const gy = new Date().getMonth() >= 7 ? new Date().getFullYear() + 7 : new Date().getFullYear() + 6;
+    const kid = (await as(db, U, () => db.query<{ id: string }>(
+      "select register_athlete($1,'Solo','Lem','2014-05-05',$2,'WR',null,null,'Pat Lem',true,true,'Pat','555-0100') id", [ORG, gy]))).rows[0].id;
+    const plan = (await db.query<{ id: string }>("insert into plans (org_id, name, price_cents, sessions_per_week, class_only) values ($1,'ClassOnly',20000,1,true) returning id", [ORG])).rows[0].id;
+    await as(db, U, () => db.query("select choose_plan($1,$2)", [kid, plan]));
+    await db.query("update memberships set status='active' where athlete_id=$1", [kid]);
+    const OWN = "10000000-0000-0000-0000-0000000000d4";
+    await addUser(db, OWN);
+    await db.query("insert into org_members (org_id, user_id, role) values ($1,$2,'owner')", [ORG, OWN]);
+    const mk = async (title: string, price: number, planId: string | null) => {
+      await as(db, OWN, () => db.query("select create_sessions($1,'group'::session_kind,'p',$2, now() + interval '2 days', 60, 'Field', $3, 40, $4, 1, $5)", [ORG, title, OWN, price, planId]));
+      return (await db.query<{ id: string }>("select id from sessions where title = $1", [title])).rows[0].id;
+    };
+    const general = await mk("General", 0, null), lem = await mk("LemClass", 5000, plan);
+    await expect(as(db, U, () => db.query("select book_session($1,$2)", [general, kid]))).rejects.toThrow(/own class only/);
+    await as(db, U, () => db.query("select book_session($1,$2)", [lem, kid]));
+  });
+});

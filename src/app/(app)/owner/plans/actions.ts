@@ -21,6 +21,7 @@ function read(form: FormData) {
     // One "included" item per line, up to 8.
     includes: String(form.get("includes") ?? "").split("\n").map((l) => l.replace(/^[-•*\s]+/, "").trim().slice(0, 80)).filter(Boolean).slice(0, 8),
     featured: form.get("featured") === "on",
+    class_only: form.get("class_only") === "on",
     seat_cap: (() => { const n = Number(form.get("seat_cap")); return Number.isInteger(n) && n > 0 && n <= 1000 ? n : null; })(),
     seat_group: String(form.get("seat_group") ?? "").trim().slice(0, 40) || null,
     min_grade: gradeOf(form.get("min_grade")),
@@ -40,12 +41,12 @@ export async function savePlan(form: FormData) {
       // Only one plan can be "Most popular".
       if (p.featured) await q("update plans set featured = false where org_id = $1 and id <> coalesce($2::uuid, '00000000-0000-0000-0000-000000000000')", [me.orgId, isId(id) ? id : null]);
       if (isId(id)) {
-        await q(`update plans set name = $3, price_cents = $4, sessions_per_week = $5, description = $6, includes = $7, featured = $8, min_grade = $9, max_grade = $10, seat_cap = $11, seat_group = $12
-                 where id = $1 and org_id = $2`, [id, me.orgId, p.name, p.price_cents, p.per_week, p.description, p.includes, p.featured, p.min_grade, p.max_grade, p.seat_cap, p.seat_group]);
+        await q(`update plans set name = $3, price_cents = $4, sessions_per_week = $5, description = $6, includes = $7, featured = $8, min_grade = $9, max_grade = $10, seat_cap = $11, seat_group = $12, class_only = $13
+                 where id = $1 and org_id = $2`, [id, me.orgId, p.name, p.price_cents, p.per_week, p.description, p.includes, p.featured, p.min_grade, p.max_grade, p.seat_cap, p.seat_group, p.class_only]);
       } else {
-        await q(`insert into plans (org_id, name, price_cents, sessions_per_week, description, includes, featured, min_grade, max_grade, seat_cap, seat_group, sort)
-                 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, (select coalesce(max(sort), 0) + 1 from plans where org_id = $1))`,
-          [me.orgId, p.name, p.price_cents, p.per_week, p.description, p.includes, p.featured, p.min_grade, p.max_grade, p.seat_cap, p.seat_group]);
+        await q(`insert into plans (org_id, name, price_cents, sessions_per_week, description, includes, featured, min_grade, max_grade, seat_cap, seat_group, class_only, sort)
+                 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, (select coalesce(max(sort), 0) + 1 from plans where org_id = $1))`,
+          [me.orgId, p.name, p.price_cents, p.per_week, p.description, p.includes, p.featured, p.min_grade, p.max_grade, p.seat_cap, p.seat_group, p.class_only]);
       }
     });
   } catch (e) {
