@@ -6,24 +6,43 @@ import { ago } from "@/lib/domain/format";
 import { Empty, LinkButton, Title } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { LiveRefresh } from "./live";
+import { asUser } from "@/lib/db";
+import { Notice } from "@/components/ui";
 import { EnablePush } from "@/components/enable-push";
 
 export const metadata = { title: "Messages" };
 
-export default async function Inbox() {
+export default async function Inbox({ searchParams }: { searchParams: Promise<{ f?: string; q?: string; sent?: string; skipped?: string }> }) {
+  const { f = "all", q = "", sent, skipped } = await searchParams;
   const me = await requireMe();
   if (!me.features.messaging) redirect(homeFor(me));
   const staff = me.roles.includes("coach") || me.roles.includes("owner");
-  const threads = await myThreads(me.id);
+  const all = await myThreads(me.id);
+  const needs = staff ? new Set((await asUser(me.id, (x) => x<{ id: string }>("select threads_needing_reply() id")).catch(() => [])).map((r) => r.id)) : new Set<string>();
+  const needle = q.trim().toLowerCase();
+  const threads = all.filter((t) => (f === "unread" ? t.unread : f === "reply" ? needs.has(t.id) : true)
+    && (!needle || `${threadLabel(t)} ${t.preview ?? ""}`.toLowerCase().includes(needle)));
+  const chips: [string, string][] = [["all", "All"], ["unread", `Unread${all.filter((t) => t.unread).length ? ` (${all.filter((t) => t.unread).length})` : ""}`], ...(staff ? [["reply", `Needs reply${needs.size ? ` (${needs.size})` : ""}`] as [string, string]] : [])];
   const multi = new Set(threads.map((t) => t.org_id)).size > 1;
   return (
     <>
       <LiveRefresh every={15000} />
       <Title sub={staff ? "Announcements, team chats and family conversations" : "From your coaches and teams"}>Messages</Title>
       <EnablePush compact why="when a coach or teammate messages you." />
-      {staff ? <LinkButton href="/messages/new">New message</LinkButton> : null}
-      {threads.length === 0 ? (
-        <Empty title="No messages yet">{staff ? "Post an announcement or message a team." : "When a coach posts, it shows up here."}</Empty>
+      {sent ? <Notice tone="good">Sent to {sent} {sent === "1" ? "family" : "families"}.{skipped && skipped !== "0" ? ` ${skipped} skipped (not active, or they asked not to be messaged).` : ""}</Notice> : null}
+      {staff ? <div className="flex gap-2"><LinkButton href="/messages/new">New message</LinkButton>{me.perms.includes("roster.manage") ? <LinkButton href="/messages/broadcast" kind="ghost">Message several families</LinkButton> : null}</div> : null}
+      <form className="flex gap-2" action="/messages">
+        <input type="hidden" name="f" value={f} />
+        <input name="q" defaultValue={q} placeholder="Search conversations" aria-label="Search conversations" className="min-h-11 min-w-0 flex-1 rounded-lg border border-line bg-panel px-3 text-[16px]" />
+      </form>
+      <div className="flex gap-2 overflow-x-auto">
+        {chips.map(([k, label]) => (
+          <Link key={k} href={`/messages?f=${k}${q ? `&q=${encodeURIComponent(q)}` : ""}`} aria-current={f === k ? "page" : undefined}
+            className={`flex min-h-11 flex-none items-center rounded-full border px-4 text-sm font-semibold ${f === k ? "border-gold bg-gold text-on-gold" : "border-line bg-panel"}`}>{label}</Link>
+        ))}
+      </div>
+      {all.length === 0 || threads.length === 0 ? (
+        <Empty title={all.length ? "Nothing matches" : "No messages yet"}>{staff ? "Post an announcement or message a team." : "When a coach posts, it shows up here."}</Empty>
       ) : (
         <ul className="flex flex-col gap-2">
           {threads.map((t) => (

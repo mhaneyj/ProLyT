@@ -5,7 +5,8 @@ import { asUser } from "@/lib/db";
 import { threadLabel, type FeedRow, type ThreadRow } from "@/lib/messages";
 import { isSameLocalDay, shortDate, time } from "@/lib/domain/format";
 import { Notice } from "@/components/ui";
-import { Composer, LiveRefresh, ScrollToEnd } from "../live";
+import { Linkify } from "@/components/linkify";
+import { Composer, LiveRefresh, PendingBubbles, ScrollToEnd, type Template } from "../live";
 import { deleteMessage, reportMessage, setBlock, setMuted } from "../actions";
 
 export const metadata = { title: "Conversation" };
@@ -23,17 +24,21 @@ export default async function Thread({ params, searchParams }: { params: Promise
     if (!t) return null;
     const feed = await q<FeedRow>("select * from thread_feed($1)", [id]);
     const staff = t.role === "parent" && t.kind === "athlete" ? await q<{ user_id: string; name: string; blocked: boolean }>("select * from thread_staff($1)", [id]) : [];
+    const media = new Map((await q<{ message_id: string; media_id: string }>("select * from thread_media($1)", [id])).map((r) => [r.message_id, r.media_id]));
+    const seen = t.role === "staff" ? await q<{ name: string; last_read_at: string | null }>("select * from thread_seen($1)", [id]) : [];
+    const templates = t.role === "staff" ? await q<Template>("select id, title, body from message_templates where org_id = $1 order by title", [t.org_id]) : [];
     await q("select mark_thread_read($1)", [id]);
-    return { t, feed, staff };
+    return { t, feed, staff, media, seen, templates };
   });
   if (!data) notFound();
-  const { t, feed, staff } = data;
+  const { t, feed, staff, media, seen, templates } = data;
+  const lastMine = [...feed].reverse().find((m) => m.mine)?.id;
   const canPost = t.kind !== "announcements" || t.role === "staff";
   const iAmStaff = t.role === "staff";
 
   return (
     <>
-      <LiveRefresh />
+      <LiveRefresh every={3000} />
       <div className="flex items-center justify-between gap-3">
         <Link href="/messages" className="min-h-11 py-3 text-sm text-muted hover:text-cream">← Messages</Link>
         <form action={setMuted}>
@@ -66,9 +71,12 @@ export default async function Thread({ params, searchParams }: { params: Promise
                 {!sameRun && !m.mine ? (
                   <span className="mb-0.5 px-1 text-[12px] text-muted">{m.sender_name ? <>{m.sender_name} <span className={m.sender_kind === "Coach" ? "text-gold" : ""}>· {m.sender_kind}</span></> : <span className={m.sender_kind === "Coach" ? "text-gold" : ""}>{m.sender_kind}</span>}</span>
                 ) : null}
-                <div className={`whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2.5 text-[15px] leading-snug ${m.mine ? "bg-gold text-on-gold" : "bg-panel border border-line"}`}>{m.body}</div>
+                <div className={`whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2.5 text-[15px] leading-snug ${m.mine ? "bg-gold text-on-gold" : "bg-panel border border-line"}`}>
+                  {media.get(m.id) ? <a href={`/api/message-photo/${media.get(m.id)}`} target="_blank" rel="noopener noreferrer"><img src={`/api/message-photo/${media.get(m.id)}`} alt="Photo in this conversation" loading="lazy" className="mb-1 max-h-72 w-full rounded-xl object-cover" /></a> : null}
+                  {media.get(m.id) && m.body === "📷 Photo" ? null : <Linkify text={m.body} />}
+                </div>
                 <details className="group px-1">
-                  <summary className="cursor-pointer list-none text-[11px] text-muted marker:hidden">{time(m.created_at)} <span className="opacity-0 group-hover:opacity-100 group-open:opacity-100">· more</span></summary>
+                  <summary className="cursor-pointer list-none text-[11px] text-muted marker:hidden">{time(m.created_at)} <span className="text-soft">· {m.mine || iAmStaff ? (m.mine ? "remove" : "remove or report") : "report"}</span></summary>
                   <div className="mt-1 flex gap-3">
                     {m.mine || iAmStaff ? (
                       <form action={deleteMessage}>
@@ -85,13 +93,18 @@ export default async function Thread({ params, searchParams }: { params: Promise
                     ) : null}
                   </div>
                 </details>
+                {m.mine && m.id === lastMine && iAmStaff && t.kind === "athlete" ? (() => {
+                  const read = seen.filter((x) => x.last_read_at && new Date(x.last_read_at) >= new Date(m.created_at));
+                  return <span className="px-1 text-[11px] text-muted">{read.length ? `Seen by ${read.map((x) => x.name).join(", ")}` : "Delivered, not opened yet"}</span>;
+                })() : null}
               </div>
             </li>
           );
         })}
       </ol>
+      <PendingBubbles count={feed.length} />
       <ScrollToEnd count={feed.length} />
-      {canPost ? <Composer thread={t.id} placeholder={t.kind === "announcements" ? "Post to every family…" : "Message…"} />
+      {canPost ? <Composer thread={t.id} templates={templates} placeholder={t.kind === "announcements" ? "Post to every family…" : "Message…"} />
         : <p className="text-center text-[13px] text-muted">Only coaches post announcements. Questions? Your coaches can message you directly.</p>}
 
       {staff.length ? (

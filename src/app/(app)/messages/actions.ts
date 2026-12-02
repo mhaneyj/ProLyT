@@ -77,3 +77,47 @@ export async function startThread(form: FormData) {
   }
   redirect(`/messages/${id}`);
 }
+
+export type BroadcastState = { error?: string };
+
+/** One message, personalised, into each chosen family's own conversation. Owners only. */
+export async function sendBroadcast(_: BroadcastState, form: FormData): Promise<BroadcastState> {
+  const me = await requireMe();
+  if (!me.orgId || !me.perms.includes("roster.manage")) return { error: "Only owners can send to several families" };
+  const ids = [...new Set(form.getAll("athlete").map(String).filter(isId))];
+  const body = String(form.get("body") ?? "").trim();
+  const saveAs = String(form.get("save_as") ?? "").trim();
+  if (!ids.length) return { error: "Pick at least one family" };
+  if (ids.length > 200) return { error: "Send to 200 families or fewer at a time" };
+  if (!body) return { error: "Write a message first" };
+  if (body.length > 1500) return { error: "Keep it under 1,500 characters" };
+  const names = await asUser(me.id, (q) => q<{ id: string; first: string; full: string }>(
+    "select id, first_name first, first_name || ' ' || last_name full from athletes where id = any($1::uuid[])", [ids]));
+  const byId = new Map(names.map((n) => [n.id, n]));
+  const threads: string[] = [];
+  let skipped = 0;
+  try {
+    for (const id of ids) {
+      const n = byId.get(id);
+      if (!n) { skipped++; continue; }
+      const text = body.replaceAll("{first_name}", n.first).replaceAll("{full_name}", n.full);
+      const [r] = await asUser(me.id, (q) => q<{ id: string | null }>("select staff_broadcast($1, $2, $3) id", [me.orgId, id, text]));
+      if (r?.id) threads.push(r.id); else skipped++;
+    }
+    if (saveAs.length >= 2) await asUser(me.id, (q) => q("insert into message_templates (org_id, title, body, created_by) values ($1, $2, $3, auth.uid())", [me.orgId, saveAs.slice(0, 60), body]));
+  } catch (e) {
+    return { error: `${dbMessage(e)}${threads.length ? ` (${threads.length} already sent)` : ""}` };
+  }
+  const h = await headers();
+  const current = { proto: (h.get("x-forwarded-proto") ?? "https").split(",")[0].trim(), host: h.get("host") ?? "" };
+  after(async () => { for (const t of threads) await alertThread(t, me.id, current).catch((e) => console.error("[messages] alert failed", e)); });
+  redirect(`/messages?sent=${threads.length}&skipped=${skipped}`);
+}
+
+export async function deleteTemplate(form: FormData) {
+  const me = await requireMe();
+  const id = String(form.get("id"));
+  if (!isId(id)) return;
+  await asUser(me.id, (q) => q("delete from message_templates where id = $1", [id])).catch(() => undefined);
+  revalidatePath("/messages/broadcast");
+}
