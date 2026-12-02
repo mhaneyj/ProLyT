@@ -32,10 +32,10 @@ export function AgeReviewList({ rows, back, sp }: { rows: QueueRow[]; back: stri
             <Pill tone="warn">{r.purpose === "age" ? "Age" : "Grade"} · {KIND[r.doc_kind] ?? r.doc_kind}</Pill>
           </div>
           {r.has_doc ? (
-            <a href={`/api/verify/doc/${r.id}`} target="_blank" rel="noopener" className="block overflow-hidden rounded-lg border border-line bg-black">
-              <object data={`/api/verify/doc/${r.id}`} aria-label={`${r.name}'s document`} className="h-72 w-full object-contain" />
-              <span className="block px-3 py-2 text-center text-[12px] text-gold">Open full size</span>
-            </a>
+            <div className="overflow-hidden rounded-lg border border-line bg-black">
+              <object data={`/api/verify/doc/${r.id}`} aria-label={`${r.name}'s document`} className="h-[70vh] min-h-96 w-full object-contain" />
+              <a href={`/api/verify/doc/${r.id}`} target="_blank" rel="noopener" className="block px-3 py-3 text-center text-[13px] font-semibold text-gold">Open full size to zoom</a>
+            </div>
           ) : <p className="text-sm text-muted">Document missing. Reject and ask for a new upload.</p>}
           <form action={decideAgeCheck} className="flex flex-col gap-2">
             <input type="hidden" name="id" value={r.id} /><input type="hidden" name="back" value={back} /><input type="hidden" name="approve" value="1" />
