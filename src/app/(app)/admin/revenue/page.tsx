@@ -15,10 +15,16 @@ type R = {
   programs: { name: string; gmv: number; fees: number; members: number; mrr: number }[];
 };
 
+type Pay = { id: string; created_at: string; program: string; item: string; amount_cents: number; fee_cents: number; status: string };
+
 /** ProLyt's own revenue. Programs never see this page or the fee totals on it. */
 export default async function Revenue() {
   const me = await requirePlatformAdmin();
-  const [{ r }] = await asUser(me.id, (q) => q<{ r: R }>("select admin_revenue() r"));
+  const { r, pays } = await asUser(me.id, async (q) => ({
+    r: (await q<{ r: R }>("select admin_revenue() r"))[0].r,
+    pays: await q<Pay>("select id, created_at::text, program, item, amount_cents, fee_cents, status from admin_payments(300)"),
+  }));
+  const when = (d: string) => new Date(d).toLocaleString("en-US", { timeZone: "America/Los_Angeles", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   const projected = Math.round((r.mrr_cents * PLATFORM_FEE_BPS) / 10000);
   const max = Math.max(1, ...r.months.map((m) => m.gmv));
   return (
@@ -36,6 +42,26 @@ export default async function Revenue() {
       </div>
       <p className="text-xs text-muted">All time = platform fees ({money(r.fees_all)}) + season fees ({money(r.season_fees_paid)}). Expected each month = {feePercent()} of what all active members will be billed every month ({money(r.mrr_cents)}).</p>
       <Link href="/admin/licenses" className="inline-flex min-h-11 items-center text-sm font-semibold text-gold">Season fees{r.season_fees_due ? ` · ${money(r.season_fees_due)} unpaid` : ""} →</Link>
+
+      <SectionLabel>Every payment</SectionLabel>
+      <Card className="overflow-x-auto p-0">
+        <table className="w-full min-w-[560px] text-left text-sm">
+          <thead><tr className="border-b border-line text-[12px] text-muted">
+            <th className="px-3 py-2 font-normal">Date</th><th className="px-3 py-2 font-normal">Program</th><th className="px-3 py-2 font-normal">For</th>
+            <th className="px-3 py-2 text-right font-normal">Paid</th><th className="px-3 py-2 text-right font-normal">ProLyt fee</th><th className="px-3 py-2 font-normal">Status</th></tr></thead>
+          <tbody>
+            {pays.map((x) => (
+              <tr key={x.id} className="border-b border-line/50 last:border-0">
+                <td className="whitespace-nowrap px-3 py-2 text-muted">{when(x.created_at)}</td><td className="px-3 py-2">{x.program}</td><td className="px-3 py-2">{x.item}</td>
+                <td className="tabular px-3 py-2 text-right">{money(x.amount_cents)}</td><td className="tabular px-3 py-2 text-right text-gold">{money(x.fee_cents)}</td>
+                <td className="px-3 py-2">{x.status}</td></tr>
+            ))}
+            {pays.length === 0 ? <tr><td colSpan={6} className="px-3 py-4 text-center text-muted">No payments yet.</td></tr> : null}
+          </tbody>
+          {pays.length ? <tfoot><tr className="border-t border-line font-semibold"><td className="px-3 py-2" colSpan={3}>Total shown</td>
+            <td className="tabular px-3 py-2 text-right">{money(pays.reduce((t, x) => t + x.amount_cents, 0))}</td><td className="tabular px-3 py-2 text-right text-gold">{money(pays.reduce((t, x) => t + x.fee_cents, 0))}</td><td /></tr></tfoot> : null}
+        </table>
+      </Card>
 
       <SectionLabel>By month</SectionLabel>
       <Card>
