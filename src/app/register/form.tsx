@@ -8,7 +8,15 @@ import { startTransition, useActionState, useEffect, useRef, useState } from "re
 import Link from "next/link";
 import { registerAthlete, type RegisterState } from "./actions";
 
-type Plan = { id: string; name: string; price_cents: number; sessions_per_week: number | null };
+type Plan = { id: string; name: string; price_cents: number; sessions_per_week: number | null; min_grade?: number | null; max_grade?: number | null };
+
+/** School grade from a class (graduation) year, the same rule the database uses (school year turns over in August). */
+function gradeFrom(gy: string): number | null {
+  const y = Number(gy);
+  if (!/^\d{4}$/.test(gy.trim()) || !Number.isInteger(y)) return null;
+  const n = new Date();
+  return 12 - (y - (n.getFullYear() + (n.getMonth() >= 7 ? 1 : 0)));
+}
 
 const input = "min-h-12 w-full rounded-md border border-[#333] bg-[#111] px-3 text-cream";
 const label = "mb-1.5 block text-sm text-soft";
@@ -38,6 +46,7 @@ export function RegisterForm({ coveredTeams = [], plans, stripe, sports = ["foot
   const [sport, setSport] = useState(sports[0]);
   const [state, action, pending] = useActionState<RegisterState, FormData>(registerAthlete, {});
   const [birth, setBirth] = useState(state.values?.birth ?? "");
+  const [gy, setGy] = useState(state.values?.grad_year ?? "");
   const [plan, setPlan] = useState(state.values?.plan ?? ""); // "" until the family picks a membership
   const [team, setTeam] = useState(state.values?.covered_team ?? ""); // a covered team replaces the membership
   const young = under13(birth);
@@ -59,7 +68,7 @@ export function RegisterForm({ coveredTeams = [], plans, stripe, sports = ["foot
       const raw = sessionStorage.getItem(KEY);
       if (!raw) return;
       const d = JSON.parse(raw) as Record<string, string>;
-      setBirth(d.birth ?? ""); setPlan(d.plan ?? ""); setTeam(d.covered_team ?? ""); setSame(d.same === "on");
+      setBirth(d.birth ?? ""); setGy(d.grad_year ?? ""); setPlan(d.plan ?? ""); setTeam(d.covered_team ?? ""); setSame(d.same === "on");
       if (d.sport && sports.includes(d.sport)) setSport(d.sport);
       setRestored(d);
     } catch { /* ignore a bad draft */ }
@@ -74,6 +83,12 @@ export function RegisterForm({ coveredTeams = [], plans, stripe, sports = ["foot
       else if (restored[el.name] !== undefined) el.value = restored[el.name];
     }
   }, [restored]);
+  // Plans limited to some grades (Lem's class) show once the class year says the athlete fits.
+  const grade = gradeFrom(gy);
+  const limited = (p: Plan) => (p.min_grade ?? null) !== null || (p.max_grade ?? null) !== null;
+  const shown = plans.filter((p) => !limited(p) || (grade !== null && grade >= (p.min_grade ?? 0) && grade <= (p.max_grade ?? 12)));
+  const hiddenLimited = plans.filter((p) => limited(p) && !shown.includes(p));
+  useEffect(() => { if (plan && !shown.some((p) => p.id === plan)) setPlan(""); }, [gy]); // eslint-disable-line react-hooks/exhaustive-deps
   const first = useRef(true);
   useEffect(() => { // choices held in React state (plan, team, birth date, "same") are saved once they have rendered
     if (first.current) { first.current = false; return; }
@@ -117,7 +132,7 @@ export function RegisterForm({ coveredTeams = [], plans, stripe, sports = ["foot
         ) : <input type="hidden" name="sport" value={sports[0]} />}
         <div className="grid grid-cols-2 gap-3">
           <Field id="position" text="Position"><input id="position" name="position" defaultValue={v.position} placeholder={PLACEHOLDER[sport] ?? "Position"} className={input} /></Field>
-          <Field id="grad_year" text="Class of"><input id="grad_year" name="grad_year" defaultValue={v.grad_year} inputMode="numeric" placeholder="2030" className={input} /></Field>
+          <Field id="grad_year" text="Class of"><input id="grad_year" name="grad_year" defaultValue={v.grad_year} onChange={(e) => setGy(e.target.value)} inputMode="numeric" placeholder="2030" className={input} /></Field>
         </div>
         <Field id="school" text="School" hint="Only coaches see this. It's never shown publicly."><input id="school" name="school" defaultValue={v.school} className={input} /></Field>
         {shirt ? <ShirtField id="shirt" value={v.shirt} className={input} /> : null}
@@ -128,7 +143,7 @@ export function RegisterForm({ coveredTeams = [], plans, stripe, sports = ["foot
         <input type="hidden" name="plan" value={team ? "" : plan} />
         <input type="hidden" name="covered_team" value={team} />
         {plans.length === 0 ? <p className="rounded-lg border border-line p-3 text-sm text-soft">This program has no paid membership. You can register now.</p> : null}
-        {plans.map((p) => (
+        {shown.map((p) => (
           <label key={p.id} className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border px-4 ${!team && plan === p.id ? "border-2 border-gold bg-gold/5" : "border-line bg-panel"}`}>
             <input type="radio" value={p.id} checked={!team && plan === p.id} onChange={() => { setPlan(p.id); setTeam(""); }} className="size-5 accent-[var(--color-gold)]" />
             <span className="flex-1">
@@ -138,6 +153,7 @@ export function RegisterForm({ coveredTeams = [], plans, stripe, sports = ["foot
             <span className="tabular font-display text-2xl">${p.price_cents / 100}<span className="font-sans text-xs text-muted">/mo</span></span>
           </label>
         ))}
+        {hiddenLimited.length ? <p className="rounded-lg border border-line p-3 text-sm text-soft">{hiddenLimited.map((p) => p.name).join(", ")} {hiddenLimited.length > 1 ? "are" : "is"} for grades {Math.min(...hiddenLimited.map((p) => p.min_grade ?? 0))} to {Math.max(...hiddenLimited.map((p) => p.max_grade ?? 12))}. Enter the athlete&apos;s &quot;Class of&quot; year above to see {hiddenLimited.length > 1 ? "them" : "it"}.</p> : null}
         {coveredTeams.map((t) => (
           <label key={t.id} className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border px-4 ${team === t.id ? "border-2 border-gold bg-gold/5" : "border-line bg-panel"}`}>
             <input type="radio" checked={team === t.id} onChange={() => { setTeam(t.id); setPlan(""); }} className="size-5 accent-[var(--color-gold)]" />
