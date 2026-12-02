@@ -15,12 +15,14 @@ type R = {
   programs: { name: string; gmv: number; fees: number; members: number; mrr: number }[];
 };
 
+type PlanRev = { program: string; plan: string; price_cents: number; members: number; pending: number; monthly_cents: number };
 type Pay = { id: string; created_at: string; program: string; item: string; amount_cents: number; fee_cents: number; status: string };
 
 /** ProLyt's own revenue. Programs never see this page or the fee totals on it. */
 export default async function Revenue() {
   const me = await requirePlatformAdmin();
-  const { r, pays } = await asUser(me.id, async (q) => ({
+  const { r, pays, plans } = await asUser(me.id, async (q) => ({
+    plans: await q<PlanRev>("select program, plan, price_cents, members, pending, monthly_cents from admin_plan_revenue()"),
     r: (await q<{ r: R }>("select admin_revenue() r"))[0].r,
     pays: await q<Pay>("select id, created_at::text, program, item, amount_cents, fee_cents, status from admin_payments(300)"),
   }));
@@ -48,6 +50,25 @@ export default async function Revenue() {
       <Stat label="Earned so far, all time" value={money(r.fees_all + r.season_fees_paid)} />
       <p className="text-xs text-muted">Earned so far = platform fees ({money(r.fees_all)}) + season fees ({money(r.season_fees_paid)}). Monthly recurring counts active and past-due members only; families who haven&apos;t finished registering aren&apos;t included.</p>
       <Link href="/admin/licenses" className="inline-flex min-h-11 items-center text-sm font-semibold text-gold">Season fees{r.season_fees_due ? ` · ${money(r.season_fees_due)} unpaid` : ""} →</Link>
+
+      <SectionLabel>Monthly revenue by plan</SectionLabel>
+      <Card className="overflow-x-auto p-0">
+        <table className="w-full min-w-[520px] text-left text-sm">
+          <thead><tr className="border-b border-line text-[12px] text-muted">
+            <th className="px-3 py-2 font-normal">Plan</th><th className="px-3 py-2 text-right font-normal">Price</th><th className="px-3 py-2 text-right font-normal">Members</th>
+            <th className="px-3 py-2 text-right font-normal">Per month</th><th className="px-3 py-2 text-right font-normal">ProLyt {feePercent()}</th></tr></thead>
+          <tbody>
+            {plans.map((x) => (
+              <tr key={x.program + x.plan} className="border-b border-line/50 last:border-0">
+                <td className="px-3 py-2"><div>{x.plan}</div><div className="text-[11px] text-muted">{x.program}{x.pending ? ` · ${x.pending} not paid yet` : ""}</div></td>
+                <td className="tabular px-3 py-2 text-right">{money(x.price_cents)}</td><td className="tabular px-3 py-2 text-right">{x.members}</td>
+                <td className="tabular px-3 py-2 text-right">{money(x.monthly_cents)}</td><td className="tabular px-3 py-2 text-right text-gold">{money(Math.round((x.monthly_cents * PLATFORM_FEE_BPS) / 10000))}</td></tr>
+            ))}
+          </tbody>
+          <tfoot><tr className="border-t border-line font-semibold"><td className="px-3 py-2">Total</td><td /><td className="tabular px-3 py-2 text-right">{plans.reduce((t, x) => t + x.members, 0)}</td>
+            <td className="tabular px-3 py-2 text-right">{money(plans.reduce((t, x) => t + x.monthly_cents, 0))}</td><td className="tabular px-3 py-2 text-right text-gold">{money(Math.round((plans.reduce((t, x) => t + x.monthly_cents, 0) * PLATFORM_FEE_BPS) / 10000))}</td></tr></tfoot>
+        </table>
+      </Card>
 
       <SectionLabel>Every payment</SectionLabel>
       <Card className="overflow-x-auto p-0">
