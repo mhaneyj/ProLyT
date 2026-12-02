@@ -3,7 +3,7 @@ import { ScrollActive } from "@/components/scroll-active";
 
 const MAIN = [
   ["overview", "/admin", "Overview"], ["health", "/admin/health", "Health"], ["people", "/admin/people", "People"],
-  ["support", "/admin/support", "Support"], ["money", "/admin/licenses", "Money"],
+  ["support", "/admin/support", "Support"], ["money", "/admin/revenue", "Money"],
 ] as const;
 const MORE = [
   ["growth", "/admin/growth", "Growth"], ["reports", "/admin/reports", "Safety"], ["checks", "/admin/checks", "Ages"], ["trainers", "/admin/trainers", "Trainers"],
