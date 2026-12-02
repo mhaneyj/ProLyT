@@ -33,7 +33,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       { href: "/admin", label: "Overview", icon: "dashboard" },
       { href: "/admin/people", label: "People", icon: "profile" },
       { href: "/admin/support", label: "Support", icon: "chat" },
-      { href: "/admin/licenses", label: "Money", icon: "money" },
+      { href: "/admin/revenue", label: "Money", icon: "money" },
     );
   } else if (staff) {
     if (me.roles.includes("owner")) items.push({ href: "/owner", label: "Dashboard", icon: "dashboard" });
