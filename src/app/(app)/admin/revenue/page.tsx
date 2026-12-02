@@ -24,31 +24,27 @@ export default async function Revenue() {
   return (
     <>
       <AdminTabs on="money" />
-      <Title sub={`Money that reaches ProLyt: the ${feePercent()} platform fee on every payment, plus season fees. Program owners can't see this.`}>ProLyt revenue</Title>
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-        <Stat label="Fees this month" value={money(r.fees_month)} tone="gold" />
-        <Stat label="Fees last month" value={money(r.fees_last)} />
-        <Stat label="Fees, all time" value={money(r.fees_all)} />
-        <Stat label="Season fees paid" value={money(r.season_fees_paid)} />
+      <Title sub={`What ProLyt earns: ${feePercent()} of every payment a program collects, plus season fees.`}>ProLyt revenue</Title>
+      <Card>
+        <div className="text-sm text-muted">ProLyt earned this month</div>
+        <div className="tabular font-display text-[44px] leading-none text-gold">{money(r.fees_month)}</div>
+        <div className="mt-1 text-sm text-soft">{feePercent()} of the {money(r.gmv_month)} programs collected this month.</div>
+      </Card>
+      <div className="grid grid-cols-2 gap-2">
+        <Stat label="Earned, all time" value={money(r.fees_all + r.season_fees_paid)} />
+        <Stat label="Expected each month once billing starts" value={money(projected)} tone="good" />
       </div>
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-        <Stat label="Collected this month" value={money(r.gmv_month)} />
-        <Stat label="Collected last month" value={money(r.gmv_last)} />
-        <Stat label="Monthly memberships" value={money(r.mrr_cents)} />
-        <Stat label="Projected monthly fee" value={money(projected)} tone="good" />
-      </div>
-      <Link href="/admin/licenses" className="inline-flex min-h-11 items-center text-sm font-semibold text-gold">Bill a season fee →</Link>
-      {r.season_fees_due ? <p className="text-sm text-muted">Season fees invoiced but unpaid: {money(r.season_fees_due)}</p> : null}
-      <p className="text-xs text-muted">Projected monthly fee = {feePercent()} of active and past-due membership prices. It is before Stripe&apos;s card fees, which each program bears or passes on.</p>
+      <p className="text-xs text-muted">All time = platform fees ({money(r.fees_all)}) + season fees ({money(r.season_fees_paid)}). Expected each month = {feePercent()} of what all active members will be billed every month ({money(r.mrr_cents)}).</p>
+      <Link href="/admin/licenses" className="inline-flex min-h-11 items-center text-sm font-semibold text-gold">Season fees{r.season_fees_due ? ` · ${money(r.season_fees_due)} unpaid` : ""} →</Link>
 
-      <SectionLabel>Last 6 months</SectionLabel>
+      <SectionLabel>By month</SectionLabel>
       <Card>
         <ul className="flex flex-col gap-2 text-sm">
           {r.months.map((m) => (
             <li key={m.month} className="grid grid-cols-[72px_1fr_auto] items-center gap-3">
               <span className="text-muted">{m.month}</span>
               <span className="h-2 rounded-full bg-line"><span className="block h-2 rounded-full bg-gold" style={{ width: `${(m.gmv / max) * 100}%` }} /></span>
-              <span className="tabular text-right">{money(m.gmv)} <span className="text-muted">· fee {money(m.fees)}</span></span>
+              <span className="tabular text-right">{money(m.fees)} <span className="text-muted">of {money(m.gmv)}</span></span>
             </li>
           ))}
         </ul>
@@ -59,9 +55,9 @@ export default async function Revenue() {
         <Card key={p.name} className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="truncate font-semibold">{p.name}</div>
-            <div className="text-[12px] text-muted">{p.members} paying members · {money(p.mrr)}/mo in memberships</div>
+            <div className="text-[12px] text-muted">{p.members} paying members · {money(p.mrr)} billed monthly</div>
           </div>
-          <div className="text-right"><div className="tabular font-semibold">{money(p.fees)}</div><div className="text-[12px] text-muted">of {money(p.gmv)} collected</div></div>
+          <div className="text-right"><div className="tabular font-semibold">{money(p.fees)}</div><div className="text-[12px] text-muted">earned of {money(p.gmv)}</div></div>
         </Card>
       ))}
     </>
