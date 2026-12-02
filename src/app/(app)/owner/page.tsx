@@ -162,13 +162,15 @@ export default async function Owner() {
       <Autopilot on={d.risk.on} nudges={d.nudges} />
       {live ? (<>
       <Card>
-        <div className="flex items-baseline justify-between text-sm"><span className="text-muted">Revenue</span>
-          {change !== null && change !== 0 ? <span className={change >= 0 ? "font-bold text-good" : "font-bold text-warn"}>{change >= 0 ? "+" : ""}{change}% vs prior 30 days</span> : null}
+        <div className="flex items-baseline justify-between text-sm"><span className="text-muted">Collected, last 30 days</span>
+          {change !== null && change !== 0 ? <span className={change >= 0 ? "font-bold text-good" : "font-bold text-warn"}>{change >= 0 ? "+" : ""}{change}% vs the 30 days before</span> : null}
         </div>
         <div className="tabular font-display text-[44px] leading-none">{money(d.k.revenue)}</div>
-        <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-soft">
-          {d.mix.map((m) => <li key={m.name}>{m.name} · {m.n} × {money(m.cents / m.n)}</li>)}
-        </ul>
+        <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
+          <div><dd className="tabular font-display text-[22px] leading-none">{d.k.active + d.k.past_due}</dd><dt className="mt-1 text-[11px] text-muted">Paying members</dt></div>
+          <div><dd className="tabular font-display text-[22px] leading-none">{money(d.mix.reduce((t, m) => t + m.cents, 0))}</dd><dt className="mt-1 text-[11px] text-muted">Per month, recurring</dt></div>
+          <div><dd className={`tabular font-display text-[22px] leading-none ${d.k.past_due ? "text-warn" : ""}`}>{d.k.past_due}</dd><dt className="mt-1 text-[11px] text-muted">Payment failed</dt></div>
+        </dl>
       </Card>
       <div className="grid grid-cols-3 gap-2">
         <Stat label="Athletes" value={d.k.athletes} />
