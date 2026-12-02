@@ -33,7 +33,7 @@ export default async function Training({ params, searchParams }: { params: Promi
       from plans p join orgs o on o.id = p.org_id
       join program_athletes pa on pa.org_id = p.org_id and pa.athlete_id = $1 and pa.status = 'active'
       join athletes ath on ath.id = pa.athlete_id
-      where p.active and (p.min_grade is null and p.max_grade is null or grade_of(ath.grad_year) between coalesce(p.min_grade, 0) and coalesce(p.max_grade, 12)) order by o.name, p.sort, p.price_cents`, [id, me.id]);
+      where p.active and (not plan_full(p.id) or p.id = (select plan_id from memberships where athlete_id = $1 order by created_at desc limit 1)) and (p.min_grade is null and p.max_grade is null or grade_of(ath.grad_year) between coalesce(p.min_grade, 0) and coalesce(p.max_grade, 12)) order by o.name, p.sort, p.price_cents`, [id, me.id]);
     const [cur] = await q<{ plan_id: string; status: string }>(
       "select plan_id, status from memberships where athlete_id = $1 order by created_at desc limit 1", [id]);
     return { a, plans, cur: cur ?? null };

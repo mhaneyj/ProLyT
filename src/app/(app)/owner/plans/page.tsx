@@ -8,7 +8,7 @@ import { deletePlan, savePlan, setPlanActive, setPlanLimit } from "./actions";
 
 export const metadata = { title: "Training plans" };
 
-type Plan = { id: string; name: string; price_cents: number; sessions_per_week: number | null; description: string | null; includes: string[]; featured: boolean; active: boolean; families: number; min_grade: number | null; max_grade: number | null };
+type Plan = { id: string; name: string; price_cents: number; sessions_per_week: number | null; description: string | null; includes: string[]; featured: boolean; active: boolean; families: number; min_grade: number | null; max_grade: number | null; seat_cap: number | null; seat_group: string | null; taken: number };
 
 const input = "min-h-11 w-full rounded-md border border-line bg-panel px-3 text-sm";
 
@@ -30,6 +30,12 @@ function PlanForm({ p }: { p?: Plan }) {
         <label className="flex flex-col gap-1 text-sm font-semibold">Last grade
           <input name="max_grade" type="number" min={0} max={12} defaultValue={p?.max_grade ?? ""} placeholder="8" className={input} /></label>
       </div>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="flex flex-col gap-1 text-sm font-semibold">Seat limit <span className="font-normal text-muted">Optional. Blank = unlimited.</span>
+          <input name="seat_cap" type="number" min={1} defaultValue={p?.seat_cap ?? ""} placeholder="38" className={input} /></label>
+        <label className="flex flex-col gap-1 text-sm font-semibold">Share seats with <span className="font-normal text-muted">Same word on plans that share the limit.</span>
+          <input name="seat_group" maxLength={40} defaultValue={p?.seat_group ?? ""} placeholder="lem" className={input} /></label>
+      </div>
       <label className="flex flex-col gap-1 text-sm font-semibold">Who it&apos;s for <span className="font-normal text-muted">One or two sentences families read before choosing.</span>
         <textarea name="description" maxLength={300} rows={2} defaultValue={p?.description ?? ""} placeholder="For athletes who want steady progress: speed, footwork and position skills twice a week." className={`${input} py-2`} /></label>
       <label className="flex flex-col gap-1 text-sm font-semibold">What&apos;s included <span className="font-normal text-muted">One per line, up to 8.</span>
@@ -44,7 +50,7 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
   const sp = await searchParams;
   const me = await requirePerm("billing.manage");
   const [plans, limit] = await asUser(me.id, async (q) => [await q<Plan>(`
-    select p.id, p.name, p.price_cents, p.sessions_per_week, p.description, p.includes, p.featured, p.active, p.min_grade, p.max_grade,
+    select p.id, p.name, p.price_cents, p.sessions_per_week, p.description, p.includes, p.featured, p.active, p.min_grade, p.max_grade, p.seat_cap, p.seat_group, plan_seats_taken(p.id) taken,
       (select count(*)::int from memberships m where m.plan_id = p.id and m.status in ('active', 'pending', 'past_due')) families
     from plans p where p.org_id = $1 order by p.active desc, p.sort, p.price_cents`, [me.orgId]),
     (await q<{ plan_limit: "allow" | "block" | "charge"; extra_price_cents: number | null }>("select plan_limit, extra_price_cents from orgs where id = $1", [me.orgId]))[0]] as const);
@@ -64,7 +70,7 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
             <div>
               <div className="flex flex-wrap items-center gap-2 font-semibold">{p.name}
                 {p.featured ? <Pill tone="gold">Most popular</Pill> : null}{!p.active ? <Pill>Off</Pill> : null}</div>
-              <div className="text-[13px] text-muted">{money(p.price_cents)}/mo{p.sessions_per_week ? ` · ${p.sessions_per_week}× a week` : ""} · {p.families} famil{p.families === 1 ? "y" : "ies"}{p.min_grade !== null || p.max_grade !== null ? ` · grades ${p.min_grade ?? 0}–${p.max_grade ?? 12} only` : ""}</div>
+              <div className="text-[13px] text-muted">{money(p.price_cents)}/mo{p.sessions_per_week ? ` · ${p.sessions_per_week}× a week` : ""} · {p.families} famil{p.families === 1 ? "y" : "ies"}{p.min_grade !== null || p.max_grade !== null ? ` · grades ${p.min_grade ?? 0}–${p.max_grade ?? 12} only` : ""}{p.seat_cap ? ` · ${p.taken} of ${p.seat_cap} seats${p.seat_group ? " (shared)" : ""}` : ""}</div>
             </div>
           </div>
           {p.description ? <p className="text-sm text-soft">{p.description}</p> : <p className="text-[13px] text-bad">Add a description so families know what they get.</p>}

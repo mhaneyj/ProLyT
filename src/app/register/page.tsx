@@ -35,8 +35,8 @@ export default async function Register() {
     regFeeCents: o?.rf ?? 0,
     shirt: o?.shirt ?? false,
     policy: o?.x ? ({ title: o.t ?? "Program commitment", text: o.x } satisfies Policy) : null,
-    plans: await q<{ id: string; name: string; price_cents: number; sessions_per_week: number | null; min_grade: number | null; max_grade: number | null }>(
-      "select id, name, price_cents, sessions_per_week, min_grade, max_grade from plans where org_id = $1 and active order by price_cents", [brand.id]),
+    plans: await q<{ id: string; name: string; price_cents: number; sessions_per_week: number | null; min_grade: number | null; max_grade: number | null; full: boolean }>(
+      "select id, name, price_cents, sessions_per_week, min_grade, max_grade, plan_full(id) full from plans where org_id = $1 and active order by price_cents", [brand.id]),
     // This family's athletes who already have a ProLyt profile but don't train here yet
     existing: await q<{ id: string; first_name: string; last_name: string; programs: string | null }>(`
       select a.id, a.first_name, a.last_name,

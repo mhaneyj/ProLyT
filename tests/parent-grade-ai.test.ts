@@ -60,3 +60,13 @@ describe("parent capture, grade plans, AI approve", () => {
     expect((await db.query<any>("select age_verified_at from athletes where id = $1", [kid6])).rows[0].age_verified_at).toBeTruthy();
   });
 });
+
+describe("plan seat caps", () => {
+  it("a shared cap fills across plans and blocks the next family", async () => {
+    const mk = async (n: string) => (await db.query<{ id: string }>("insert into plans (org_id, name, price_cents, seat_cap, seat_group) values ($1,$2,1000,1,'pool') returning id", [ORG, n])).rows[0].id;
+    const a = await mk("PoolA"), b = await mk("PoolB");
+    await as(db, P, () => db.query("select choose_plan($1,$2)", [kid10, a]));
+    expect((await db.query<any>("select plan_full($1) f", [b])).rows[0].f).toBe(true);
+    await expect(as(db, P, () => db.query("select choose_plan($1,$2)", [kid6, b]))).rejects.toThrow(/full/);
+  });
+});

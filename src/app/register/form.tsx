@@ -8,7 +8,7 @@ import { startTransition, useActionState, useEffect, useRef, useState } from "re
 import Link from "next/link";
 import { registerAthlete, type RegisterState } from "./actions";
 
-type Plan = { id: string; name: string; price_cents: number; sessions_per_week: number | null; min_grade?: number | null; max_grade?: number | null };
+type Plan = { id: string; name: string; price_cents: number; sessions_per_week: number | null; min_grade?: number | null; max_grade?: number | null; full?: boolean };
 
 /** School grade from a class (graduation) year, the same rule the database uses (school year turns over in August). */
 function gradeFrom(gy: string): number | null {
@@ -144,10 +144,10 @@ export function RegisterForm({ coveredTeams = [], plans, stripe, sports = ["foot
         <input type="hidden" name="covered_team" value={team} />
         {plans.length === 0 ? <p className="rounded-lg border border-line p-3 text-sm text-soft">This program has no paid membership. You can register now.</p> : null}
         {shown.map((p) => (
-          <label key={p.id} className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border px-4 ${!team && plan === p.id ? "border-2 border-gold bg-gold/5" : "border-line bg-panel"}`}>
-            <input type="radio" value={p.id} checked={!team && plan === p.id} onChange={() => { setPlan(p.id); setTeam(""); }} className="size-5 accent-[var(--color-gold)]" />
+          <label key={p.id} className={`flex min-h-16 items-center gap-3 rounded-xl border px-4 ${p.full ? "pointer-events-none opacity-50 " : "cursor-pointer "}${!team && plan === p.id ? "border-2 border-gold bg-gold/5" : "border-line bg-panel"}`}>
+            <input type="radio" value={p.id} disabled={p.full} checked={!team && plan === p.id} onChange={() => { setPlan(p.id); setTeam(""); }} className="size-5 accent-[var(--color-gold)]" />
             <span className="flex-1">
-              <span className="block font-semibold">{p.name}</span>
+              <span className="block font-semibold">{p.name}{p.full ? " · Full" : ""}</span>
               {p.sessions_per_week ? <span className="block text-xs text-muted">{p.sessions_per_week} session{p.sessions_per_week > 1 ? "s" : ""} a week</span> : null}
             </span>
             <span className="tabular font-display text-2xl">${p.price_cents / 100}<span className="font-sans text-xs text-muted">/mo</span></span>
