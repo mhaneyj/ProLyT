@@ -12,7 +12,7 @@ import { Notice } from "@/components/ui";
 
 export const metadata = { title: "Training" };
 
-type Plan = { id: string; name: string; price_cents: number; sessions_per_week: number | null; program: string; fee_paid_by: "program" | "family"; description: string | null; includes: string[]; featured: boolean; reg: number; sib: number; bill_from: string | null };
+type Plan = { id: string; name: string; price_cents: number; sessions_per_week: number | null; program: string; fee_paid_by: "program" | "family"; description: string | null; includes: string[]; featured: boolean; class_only: boolean; seat_group: string | null; reg: number; sib: number; bill_from: string | null };
 
 /** Price per session, using an average month (52 weeks / 12). */
 const perSession = (p: Plan) => (p.sessions_per_week ? Math.round(p.price_cents / (p.sessions_per_week * (52 / 12)) / 100) * 100 : null);
@@ -25,21 +25,27 @@ export default async function Training({ params, searchParams }: { params: Promi
     const [a] = await q<{ first_name: string }>(
       "select a.first_name from athletes a join guardians g on g.athlete_id = a.id and g.user_id = $2 where a.id = $1", [id, me.id]);
     if (!a) return null;
-    const plans = await q<Plan>(`
-      select to_char(o.billing_starts_on, 'YYYY-MM-DD') bill_from, p.id, p.name, p.price_cents, p.sessions_per_week, o.name program, o.fee_paid_by, p.description, p.includes, p.featured,
+    const allPlans = await q<Plan>(`
+      select to_char(o.billing_starts_on, 'YYYY-MM-DD') bill_from, p.id, p.name, p.price_cents, p.sessions_per_week, o.name program, o.fee_paid_by, p.description, p.includes, p.featured, p.class_only, p.seat_group,
         case when exists (select 1 from memberships m2 join plans p2 on p2.id = m2.plan_id where m2.athlete_id = $1 and p2.org_id = p.org_id and m2.registration_fee_cents > 0) then 0 else coalesce(o.registration_fee_cents, 0) end reg,
         case when exists (select 1 from guardians g2 join memberships m3 on m3.athlete_id = g2.athlete_id join plans p3 on p3.id = m3.plan_id
           where g2.user_id = $2 and g2.athlete_id <> $1 and p3.org_id = p.org_id and m3.status in ('active', 'past_due')) then coalesce(o.sibling_discount_cents, 0) else 0 end sib
       from plans p join orgs o on o.id = p.org_id
       join program_athletes pa on pa.org_id = p.org_id and pa.athlete_id = $1 and pa.status = 'active'
       join athletes ath on ath.id = pa.athlete_id
-      where p.active and (not plan_full(p.id) or p.id = (select plan_id from memberships where athlete_id = $1 order by created_at desc limit 1)) and (p.min_grade is null and p.max_grade is null or grade_of(ath.grad_year) between coalesce(p.min_grade, 0) and coalesce(p.max_grade, 12)) order by o.name, p.sort, p.price_cents`, [id, me.id]);
+      where p.active and (not plan_full(p.id) or p.id = (select m9.plan_id from memberships m9 join plans p9 on p9.id = m9.plan_id where m9.athlete_id = $1 order by p9.class_only, m9.created_at desc limit 1)) and (p.min_grade is null and p.max_grade is null or grade_of(ath.grad_year) between coalesce(p.min_grade, 0) and coalesce(p.max_grade, 12)) order by o.name, p.sort, p.price_cents`, [id, me.id]);
     const [cur] = await q<{ plan_id: string; status: string }>(
-      "select plan_id, status from memberships where athlete_id = $1 order by created_at desc limit 1", [id]);
-    return { a, plans, cur: cur ?? null };
+      "select m.plan_id, m.status from memberships m join plans p on p.id = m.plan_id where m.athlete_id = $1 order by p.class_only, m.created_at desc limit 1", [id]);
+    const held = await q<{ plan_id: string; class_only: boolean; seat_group: string | null }>(
+      "select m.plan_id, p.class_only, p.seat_group from memberships m join plans p on p.id = m.plan_id where m.athlete_id = $1 and m.status in ('active', 'past_due')", [id]);
+    return { a, plans: allPlans, held, cur: cur ?? null };
   });
   if (!data) notFound();
-  const { a, plans, cur } = data;
+  const { a, plans: allPlans, held, cur } = data;
+  // A family with a paid tiered plan can add a class-only plan (Lem's class) on top; it is shown as an add-on, not a replacement.
+  const hasMain = held.some((h) => !h.class_only);
+  const addons = allPlans.filter((p) => p.class_only && hasMain && !held.some((h) => h.plan_id === p.id || (p.seat_group && h.seat_group === p.seat_group)));
+  const plans = allPlans.filter((p) => !addons.includes(p) && !(p.class_only && hasMain));
   const card = await loadPlayerCard(me.id, id);
   const goal = card?.goal ?? null;
   const pay = stripeConfigured && me.features.payments;
@@ -85,7 +91,7 @@ export default async function Training({ params, searchParams }: { params: Promi
         </Link>
       ) : null}
 
-      {plans.length === 0 ? (
+      {plans.length === 0 && !addons.length ? (
         <Notice>{program} hasn&apos;t posted training plans yet. You can still book free sessions from the schedule.</Notice>
       ) : (
         <form action="/api/stripe/checkout" method="post" className="flex flex-col gap-2.5">
@@ -142,6 +148,33 @@ export default async function Training({ params, searchParams }: { params: Promi
           </p>
         </form>
       )}
+
+      {addons.length ? (
+        <form action="/api/stripe/checkout" method="post" className="flex flex-col gap-2.5">
+          <input type="hidden" name="athlete_id" value={id} />
+          <h2 className="font-cond text-[15px] font-extrabold uppercase tracking-[2px] text-soft">Add a class</h2>
+          {addons.map((p, i) => (
+            <label key={p.id} className="relative block cursor-pointer">
+              <input type="radio" name="plan_id" value={p.id} defaultChecked={i === 0} className="peer sr-only" />
+              <span className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[14px] border-2 border-line bg-panel p-4 transition-colors peer-checked:border-gold peer-checked:bg-gold/[0.07]">
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{p.name}</span>
+                  {p.description ? <span className="block text-[13px] text-soft">{p.description}</span> : null}
+                  <span className="block text-[12px] text-muted">Added to {a.first_name}&apos;s current plan. Billed separately each month.</span>
+                </span>
+                <span className="flex-none text-right leading-none">
+                  <span className="tabular font-display text-[26px]">{money(p.price_cents)}</span>
+                  <span className="block text-[12px] text-muted">a month</span>
+                </span>
+              </span>
+            </label>
+          ))}
+          <button className="min-h-14 rounded-md border-2 border-gold font-cond text-[19px] font-extrabold uppercase tracking-[2px] text-gold">
+            {pay ? "Add and continue to payment" : "Add this class"}
+          </button>
+          <p className="text-center text-[12px] text-muted">{billFrom ? `Nothing is charged today. Monthly billing starts ${billFrom}.` : "Charged monthly through secure checkout."}</p>
+        </form>
+      ) : null}
     </>
   );
 }

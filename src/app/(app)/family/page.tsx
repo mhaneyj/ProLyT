@@ -58,7 +58,7 @@ export default async function FamilyHome({ searchParams }: { searchParams: Promi
              (select count(*)::int from film where athlete_id = a.id and is_highlight) highlights,
              (select count(*)::int from program_athletes where athlete_id = a.id and status = 'active') programs
       from athletes a
-      left join lateral (select * from memberships where athlete_id = a.id order by created_at desc limit 1) m on true
+      left join lateral (select mm.* from memberships mm join plans pm on pm.id = mm.plan_id where mm.athlete_id = a.id order by pm.class_only, mm.created_at desc limit 1) m on true
       left join plans p on p.id = m.plan_id
       left join lateral (
         select s.title, s.starts_at, s.location from session_athletes sa join sessions s on s.id = sa.session_id

@@ -93,3 +93,24 @@ describe("class-only plans", () => {
     await as(db, U, () => db.query("select book_session($1,$2)", [lem, kid]));
   });
 });
+
+describe("adding Lem's class to a paid athlete", () => {
+  it("lets a tiered member add a class-only plan, keeps the tiered plan as the main one, and refuses doubles", async () => {
+    const U = "10000000-0000-0000-0000-0000000000d5";
+    await addUser(db, U);
+    const gy = new Date().getMonth() >= 7 ? new Date().getFullYear() + 7 : new Date().getFullYear() + 6;
+    const kid = (await as(db, U, () => db.query<{ id: string }>(
+      "select register_athlete($1,'Add','On','2014-05-05',$2,'WR',null,null,'Pat On',true,true,'Pat','555-0100') id", [ORG, gy]))).rows[0].id;
+    const main = (await db.query<{ id: string }>("insert into plans (org_id, name, price_cents, sessions_per_week) values ($1,'MainTier',25000,2) returning id", [ORG])).rows[0].id;
+    const cls = (await db.query<{ id: string }>("insert into plans (org_id, name, price_cents, sessions_per_week, class_only, seat_group) values ($1,'AddonClass',20000,1,true,'addon') returning id", [ORG])).rows[0].id;
+    const cls2 = (await db.query<{ id: string }>("insert into plans (org_id, name, price_cents, class_only, seat_group) values ($1,'AddonClass2',20000,true,'addon') returning id", [ORG])).rows[0].id;
+    await as(db, U, () => db.query("select choose_plan($1,$2)", [kid, main]));
+    await db.query("update memberships set status='active' where athlete_id=$1", [kid]);
+    await as(db, U, () => db.query("select choose_plan($1,$2)", [kid, cls]));
+    expect((await db.query<any>("select count(*)::int n from memberships where athlete_id=$1", [kid])).rows[0].n).toBe(2);
+    expect((await db.query<any>("select plan from athlete_plan($1,$2)", [kid, ORG])).rows[0].plan).toBe("MainTier");
+    await db.query("update memberships set status='active' where athlete_id=$1", [kid]);
+    await expect(as(db, U, () => db.query("select choose_plan($1,$2)", [kid, cls2]))).rejects.toThrow(/already/);
+    await expect(as(db, U, () => db.query("select choose_plan($1,$2)", [kid, main]))).rejects.toThrow(/already has a package/);
+  });
+});
