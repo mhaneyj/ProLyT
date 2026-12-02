@@ -1,5 +1,6 @@
 // The in-app guide. One source for the Guide page and the Ask ProLyt bot, so they never disagree.
-// Keep each topic short and true to what the app does today. Add a topic when a feature ships.
+// Keep each topic short and true to what the app does today.
+// RULE: every change that ships or alters a feature updates its topic here in the same commit. Never leave the guide behind.
 
 export type Role = "family" | "coach" | "owner";
 export type Topic = { id: string; title: string; roles: Role[]; summary: string; steps: string[]; href?: string; linkLabel?: string };
@@ -34,7 +35,15 @@ export const GUIDE: Topic[] = [
   { id: "report", title: "Monthly report", roles: ["family"], summary: "Each month families get a short progress report by email, also available inside the app.", steps: ["Open your athlete, then Progress, then Last month's report."] },
   { id: "plans", title: "Plans and ProLyt+", roles: ["family"], href: "/plus", linkLabel: "See ProLyt+",
     summary: "Your program may offer monthly plans (sessions per week). ProLyt+ is the optional upgrade that unlocks the full card view.", steps: ["Your program sets up its plans. If you are not sure what yours includes, ask your coach.", "ProLyt+ is offered from the Player Card and the ProLyt+ page."] },
-  { id: "messages", title: "Message your coaches", roles: ["family", "coach"], href: "/messages", linkLabel: "Open Messages", summary: "Questions about sessions, schedule or your athlete go to the coaches through Messages.", steps: ["Open Messages.", "Start a message or open an existing thread."] },
+  { id: "messages", title: "Message your coaches", roles: ["family"], href: "/messages", linkLabel: "Open Messages",
+    summary: "Questions about sessions, schedule or your athlete go to the coaches through Messages. For athletes under 18, parents are always in the conversation.",
+    steps: ["Open Messages and tap a conversation, or reply when a coach writes you. You get a phone notification if you turned them on, and an email if you haven't opened it.", "Tap the camera to send a photo. Web links in messages are tappable.", "Mute emails for a conversation from the top of the thread.", "Parents can block a coach from messaging their child from the thread (Who can message). Anyone can report a message."] },
+  { id: "age-upload", title: "Upload proof of age", roles: ["family"], summary: "Programs check age to place athletes in the right bracket. A parent uploads a photo of a birth certificate or passport and the program reviews it.",
+    steps: ["Open your athlete's profile and find the age check.", "Take or choose a clear, flat photo with the whole page and the date of birth visible.", "The program staff review it. You get an email when it's approved, or a note on what to fix."] },
+  { id: "family-plans", title: "Choose a plan or add a class", roles: ["family"], href: "/family", linkLabel: "Go to Home",
+    summary: "Each plan has a monthly price and may be limited by grade or seats. A class plan can be added on top of a main plan.",
+    steps: ["Open your athlete from Home and tap Choose a plan.", "Plans that don't fit your athlete's grade or are full show why.", "Billing starts on the program's start date, not today. A one-time registration fee is charged at checkout.", "To change or stop a plan, ask the program. Staff can add or end plans for you."] },
+
   { id: "privacy", title: "Privacy for young athletes", roles: ["family", "coach", "owner"], summary: "Athletes under 13 have no login of their own and are never named on public boards. Parents control sharing.",
     steps: ["Only the family and the coaches who work with an athlete see their card and goals.", "Boards name only athletes 13 and older whose parent opted in.", "School is visible only to the athlete's program coaches."] },
 
@@ -56,6 +65,19 @@ export const GUIDE: Topic[] = [
   { id: "owner-packs", title: "Create session packs", roles: ["owner"], href: "/owner/packs", linkLabel: "Open Session packs",
     summary: "Create prepaid bundles, like 10 sessions, with a price, an expiry and an optional per-session price cap.", steps: ["Open Settings, then Session packs.", "Enter a name, number of sessions, price and days it's good for.", "Optionally set Covers sessions up to to protect higher-priced sessions.", "Turn a pack off any time. Families who already bought keep their credits."] },
   { id: "owner-payouts", title: "Payments and coach payouts", roles: ["owner"], summary: "Families pay through Stripe. Contractor coaches are paid weekly from their earnings. Employee coaches go through your payroll.", steps: ["Connect Stripe from your billing settings.", "Invite coaches and mark them contractor or employee.", "Contractor coaches finish payout setup on their Get set up page."] },
+  { id: "owner-registrations", title: "Place athletes in age brackets", roles: ["owner"], href: "/owner/registrations", linkLabel: "Open Registrations",
+    summary: "Registrations suggests a bracket (Youth, Middle, High School) from each athlete's age on the program's cutoff date, and places them on the matching team.",
+    steps: ["Open Registrations and filter by bracket.", "Tap Place all by age to put everyone on their suggested team, or place one athlete at a time.", "To move a young athlete up (or down) a bracket, use the Bracket menu on their card and Save. It shows Moved up from the natural bracket and carries into Place all. Their birth date and age check don't change.", "To move someone to a different team or remove them, use Rosters."] },
+  { id: "owner-age-checks", title: "Review age documents", roles: ["owner"], href: "/owner/age-checks", linkLabel: "Open Age checks",
+    summary: "Parents upload a birth certificate or passport. You approve it, or send it back with a note.",
+    steps: ["Open Age checks. The document previews large; use Open full size to zoom.", "Approve if the name and date of birth match the athlete's profile.", "To send it back, write what to fix. The family is emailed."] },
+  { id: "owner-members", title: "Plans and payment on an athlete", roles: ["owner"], summary: "On any athlete's profile, the Plans and payment panel shows what they're on and lets you add a plan at no charge or end a comped plan.",
+    steps: ["Open the athlete's profile (from Registrations, Rosters or Messages).", "Under Plans and payment, pick a plan and tap Add. It is free to the family, can be outside the plan's grade range (a play-up), and is recorded in the audit log.", "Tap End to remove a plan. If it is billed through Stripe, cancel the subscription in Stripe first. ProLyt won't mark it ended while Stripe could still charge.", "To change what a family pays, change their subscription in Stripe. Scholarships (A2E) go through Coverage."] },
+  { id: "owner-coverage", title: "Scholarships and free coverage", roles: ["owner"], href: "/owner/coverage", linkLabel: "Open Coverage",
+    summary: "Grant an athlete or a team free coverage (for example an A2E scholarship) so they aren't billed, and end it any time.", steps: ["Open Coverage.", "Pick the athlete or team, a reason and who funds it.", "End the coverage to start billing again."] },
+  { id: "owner-messaging", title: "Message families, one or many", roles: ["owner", "coach"], href: "/messages", linkLabel: "Open Messages",
+    summary: "Coaches and owners can message one family from their profile, post announcements, or chat with a team. Owners can also message several families at once.",
+    steps: ["One family: open the athlete's profile and tap Message and family. Minors' parents are in the thread. Under your last message you see Seen by or Delivered, not opened yet.", "Several families (owners): Messages, then Message several families. Pick a group (Everyone, Unpaid, a plan or a team), untick anyone, write once with {first_name} or {full_name}, check the preview and send. Each family gets its own private thread.", "Save a message as a template when you send it. Templates appear as chips on the broadcast page and above the reply box.", "Inbox filters: Unread and Needs reply (a family wrote last and no one answered). Search finds a conversation by name or text.", "Families who blocked a coach, or aren't active in the program, are skipped and counted."] },
   { id: "owner-sponsor", title: "Sponsors on cards and reports", roles: ["owner"], href: "/owner/sponsor", linkLabel: "Open Sponsor",
     summary: "Add a sponsor name that prints as Presented by on cards and monthly reports. The sponsor pays the program, never the athlete.", steps: ["Open Owner tools, then Sponsor.", "Enter the name. A printable one-pager for sponsors is linked there."] },
 ];
