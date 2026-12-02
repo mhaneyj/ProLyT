@@ -71,7 +71,7 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
             <div>
               <div className="flex flex-wrap items-center gap-2 font-semibold">{p.name}
                 {p.featured ? <Pill tone="gold">Most popular</Pill> : null}{!p.active ? <Pill>Off</Pill> : null}</div>
-              <div className="text-[13px] text-muted">{money(p.price_cents)}/mo{p.sessions_per_week ? ` · ${p.sessions_per_week}× a week` : ""} · {p.families} famil{p.families === 1 ? "y" : "ies"}{p.min_grade !== null || p.max_grade !== null ? ` · grades ${p.min_grade ?? 0}–${p.max_grade ?? 12} only` : ""}{p.class_only ? " · class only" : ""}{p.seat_cap ? ` · ${p.taken} of ${p.seat_cap} seats${p.seat_group ? " (shared)" : ""}` : ""}</div>
+              <div className="text-[13px] text-muted">{money(p.price_cents)}/mo{p.sessions_per_week ? ` · ${p.sessions_per_week}× a week` : ""} · <Link href={`/owner/plans/${p.id}`} className="font-semibold text-gold">{p.families} famil{p.families === 1 ? "y" : "ies"} →</Link>{p.min_grade !== null || p.max_grade !== null ? ` · grades ${p.min_grade ?? 0}–${p.max_grade ?? 12} only` : ""}{p.class_only ? " · class only" : ""}{p.seat_cap ? ` · ${p.taken} of ${p.seat_cap} seats${p.seat_group ? " (shared)" : ""}` : ""}</div>
             </div>
           </div>
           {p.description ? <p className="text-sm text-soft">{p.description}</p> : <p className="text-[13px] text-bad">Add a description so families know what they get.</p>}
