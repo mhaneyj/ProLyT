@@ -17,6 +17,7 @@ import { EventHistory, type EventRow } from "@/components/event-history";
 import { PassCards, type PassRow } from "@/components/pass-cards";
 import { loadAthlete, sportName } from "./header";
 import { PhotoButton } from "./photo-button";
+import { StaffPanel } from "./staff-panel";
 import { heroBackground } from "@/lib/domain/brand";
 import { CopyLink } from "./share-card";
 import { addStat, addStint, giveLogin, setTeenPassword, inviteParent, removeStint, shareProfile, stopSharing, updateOrgStint } from "./actions";
@@ -179,6 +180,8 @@ export default async function AthleteProfile({ params, searchParams }: { params:
           <span aria-hidden="true" className="text-gold">{app.done ? "→" : "Finish →"}</span>
         </Link>
       ) : null}
+
+      {isStaff && !a.family && me.orgId ? <StaffPanel me={me} athleteId={a.id} first={a.first_name} canManage={me.perms.includes("roster.manage")} sp={sp as { mem?: string; mem_error?: string }} /> : null}
 
       {a.family || me.perms.includes("medical.view") ? (
         <Link href={`/athlete/${a.id}/contact`} className="flex min-h-12 items-center justify-between rounded-xl border border-line px-4 text-sm hover:border-gold">
