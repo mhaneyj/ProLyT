@@ -8,6 +8,10 @@ const nextConfig: NextConfig = {
     "/api/card/[id]/print": ["./src/assets/cards/*.webp", "./node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-800-italic.woff", "./node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-600-italic.woff"],
   },
   poweredByHeader: false,
+  async rewrites() {
+    // Keep per-address favicons without using Next.js's reserved favicon.ico metadata path.
+    return [{ source: "/favicon.ico", destination: "/browser-icon" }];
+  },
   async headers() {
     const common = [
       { key: "X-Content-Type-Options", value: "nosniff" },
