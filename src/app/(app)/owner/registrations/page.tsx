@@ -20,8 +20,9 @@ export default async function Registrations({ searchParams }: { searchParams: Pr
   const { f = "all", ok, error } = await searchParams;
   const me = await requireMe();
   if (!me.orgId || !me.perms.includes("roster.manage")) redirect("/home");
-  const { rows, teams, cutoff, over } = await asUser(me.id, async (q) => ({
+  const { rows, teams, cutoff, over, dupes } = await asUser(me.id, async (q) => ({
     rows: await q<R>("select * from program_registrations($1)", [me.orgId]),
+    dupes: (await q<{ n: number }>("select count(distinct grp)::int n from duplicate_athletes($1)", [me.orgId]))[0]?.n ?? 0,
     teams: await q<{ id: string; name: string }>("select id, name from teams where org_id = $1 and active order by name", [me.orgId]),
     over: new Map((await q<{ athlete_id: string; g: string }>("select athlete_id, bracket_override g from program_athletes where org_id = $1 and bracket_override is not null", [me.orgId])).map((o) => [o.athlete_id, o.g])),
     cutoff: (await q<{ d: string | null }>("select to_char(age_cutoff_on, 'FMMonth FMDD, YYYY') d from orgs where id = $1", [me.orgId]))[0]?.d ?? null,
@@ -38,6 +39,7 @@ export default async function Registrations({ searchParams }: { searchParams: Pr
     <>
       <Link href="/owner" className="inline-flex min-h-11 items-center text-sm text-soft">← Dashboard</Link>
       <Title sub={`${rows.length} registered · ${unplaced.length} not placed · ${unpaid} not paid${cutoff ? ` · ages as of ${cutoff}` : ""}`}>Registrations</Title>
+      {dupes ? <Link href="/owner/duplicates" className="flex min-h-12 items-center justify-between rounded-[14px] border border-gold bg-panel px-4 text-sm font-semibold">{dupes} possible duplicate {dupes === 1 ? "athlete" : "athletes"}<span aria-hidden="true" className="text-gold">Review →</span></Link> : null}
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {ok ? <Notice tone="good">{ok}</Notice> : null}
       {missing.length ? <Notice>Create a team named {missing.map((g) => g.name).join(", ")} in <Link href="/owner/settings#teams" className="font-semibold text-gold">Settings → Teams</Link> so athletes can be placed by age.</Notice> : null}
