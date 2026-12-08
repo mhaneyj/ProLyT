@@ -44,6 +44,9 @@ export const GUIDE: Topic[] = [
     summary: "Each plan has a monthly price and may be limited by grade or seats. A class plan can be added on top of a main plan.",
     steps: ["Open your athlete from Home and tap Choose a plan.", "Plans that don't fit your athlete's grade or are full show why.", "Billing starts on the program's start date, not today. A one-time registration fee is charged at checkout.", "To change or stop a plan, ask the program. Staff can add or end plans for you."] },
 
+  { id: "heard-from", title: "How did you hear about ProLyt?", roles: ["family"], href: "/family", linkLabel: "Go to Home",
+    summary: "Once, your Home screen asks how you heard about ProLyt. One tap, or Skip. It only helps us reach more athletes.",
+    steps: ["Tap the answer that fits best, or Skip. Either way the question goes away.", "Only your answer from the list is saved. Nothing else about you or your athlete is shared."] },
   { id: "privacy", title: "Privacy for young athletes", roles: ["family", "coach", "owner"], summary: "Athletes under 13 have no login of their own and are never named on public boards. Parents control sharing.",
     steps: ["Only the family and the coaches who work with an athlete see their card and goals.", "Boards name only athletes 13 and older whose parent opted in.", "School is visible only to the athlete's program coaches."] },
 
