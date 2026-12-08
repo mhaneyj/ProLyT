@@ -21,6 +21,7 @@ import { Challenges } from "@/components/challenges";
 import { TrainingTile } from "@/components/training-tile";
 import { loadTraining } from "@/lib/training";
 import { ATTRS } from "@/lib/domain/rating";
+import { HeardFrom } from "./heard-from";
 type Training = { booking_id: string; starts_at: string; minutes: number; location: string | null; title: string; trainer: string; trainer_slug: string; athlete: string; status: string; paid: boolean; pay_online: boolean; price_cents: number };
 
 export const metadata = { title: "Home" };
@@ -74,6 +75,7 @@ export default async function FamilyHome({ searchParams }: { searchParams: Promi
   const trainings = await asUser(me.id, (q) => q<Training>("select * from my_trainer_bookings()"));
   const events = await asUser(me.id, (q) => q<{ event_id: string; name: string; starts_on: string; location: string | null; status: string; host: string; registered: string[] }>(
     "select event_id, name, starts_on::text, location, status, host, registered from my_program_events()"));
+  const [{ answered }] = await asUser(me.id, (q) => q<{ answered: boolean }>("select heard_from_answered() answered")).catch(() => [{ answered: true }]);
   const passes = await asUser(me.id, (q) => q<PassRow>("select pass_code, first_name, event, event_id, starts_on::text, checked_in_at from my_event_passes()"));
 
   // Three headline numbers: best official result, with change since the first one.
@@ -169,6 +171,7 @@ export default async function FamilyHome({ searchParams }: { searchParams: Promi
       ) : null}
 
       {upNext}
+      {!answered && !welcome ? <HeardFrom /> : null}
       {training ? <TrainingTile t={training} athleteId={a.id} first={a.first_name} /> : null}
       {card ? <Challenges items={card.challenges} ranks={card.ranks} athleteId={a.id} first={a.first_name} /> : null}
       {a.programs && !packaged ? (

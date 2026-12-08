@@ -214,5 +214,22 @@ describe("attribution", () => {
     expect(channelFor("/join/tok", true)).toBe("invite");
     expect(channelFor("/", true)).toBe("share");
     expect(channelFor(null, false)).toBe("direct");
+    // Tagged links, social, search and other websites
+    expect(channelFor("/", false, "flyer-loomis")).toBe("tagged_link");
+    expect(channelFor("/join-team/abc", false, "flyer-loomis")).toBe("team_link");
+    expect(channelFor("/", true, null, "instagram.com")).toBe("share");
+    expect(channelFor("/", false, null, "l.instagram.com")).toBe("social");
+    expect(channelFor("/", false, null, "t.co")).toBe("social");
+    expect(channelFor("/", false, null, "google.com")).toBe("search");
+    expect(channelFor("/register", false, null, "game-fitloomis.com")).toBe("website");
+  });
+  it("reads source tags and referring sites safely", async () => {
+    const { sourceTag, referrerHost } = await import("../src/lib/domain/attribution");
+    expect(sourceTag(new URLSearchParams("src=Flyer Loomis!"))).toBe("flyer-loomis");
+    expect(sourceTag(new URLSearchParams("utm_source=instagram&utm_campaign=Jan 7v7"))).toBe("instagram-jan-7v7");
+    expect(sourceTag(new URLSearchParams("r=abcd2345"))).toBeNull();
+    expect(referrerHost("https://www.game-fitloomis.com/programs", "gamefit-loomis.prolyt.app")).toBe("game-fitloomis.com");
+    expect(referrerHost("https://gamefit-loomis.prolyt.app/feed", "prolyt.app")).toBeNull();
+    expect(referrerHost("", "prolyt.app")).toBeNull();
   });
 });
