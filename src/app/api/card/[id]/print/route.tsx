@@ -2,6 +2,7 @@ import { getMe } from "@/lib/auth";
 import { asService, asUser } from "@/lib/db";
 import { cardAttrs, cardDate, loadPlayerCard } from "@/lib/cards";
 import { approvedAiPhoto, readAthletePhoto } from "@/lib/photo-data";
+import { previewWatermark } from "@/lib/domain/watermark";
 import sharp from "sharp";
 import { renderPrintCard } from "@/lib/print-card-render";
 import type { PrintInput } from "@/lib/print-card";
@@ -49,7 +50,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   }
   const full = Buffer.from(await (await renderPrintCard(input, side, pic?.buf ?? null)).arrayBuffer());
   const W = 420, H = Math.round((W * 1484) / 1060);
-  const mark = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><g transform="rotate(-30 ${W / 2} ${H / 2})" font-family="sans-serif" font-weight="800" font-size="46" fill="#ffffff" fill-opacity="0.55" stroke="#000" stroke-opacity="0.35" stroke-width="1.5" text-anchor="middle">${[0.25, 0.5, 0.75].map((y) => `<text x="${W / 2}" y="${H * y}">PREVIEW</text>`).join("")}</g></svg>`);
+  const mark = Buffer.from(previewWatermark(W, H));
   const png = await sharp(full).resize(W, H).composite([{ input: mark }]).png({ compressionLevel: 9 }).toBuffer();
   return new Response(new Uint8Array(png), { headers: { "Content-Type": "image/png", "Cache-Control": "private, no-store" } });
 }

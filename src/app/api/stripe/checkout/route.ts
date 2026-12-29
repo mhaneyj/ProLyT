@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { currentUserId } from "@/lib/auth";
 import { asService, asUser, dbMessage } from "@/lib/db";
+import { firstBillingAt } from "@/lib/domain/billing-start";
 import { applicationFeePercent, feePercent, priceWithFee } from "@/lib/fees";
 import { onAccount, programCharge } from "@/lib/program-charge";
 import { payRoute, requestBase, stripe, stripeConfigured } from "@/lib/stripe";
@@ -50,9 +51,8 @@ async function start(request: NextRequest, athleteId: string | null) {
   // A one-time registration fee, charged with the first payment and never again for this athlete in this program.
   const regCents = !m.reg_paid && (m.reg ?? 0) > 0 ? m.reg! : 0;
   const regFeeCents = regCents && f.paid_by === "family" ? priceWithFee(regCents, "family").feeCents : 0;
-  // A program that starts billing on a set date charges only the registration now; Stripe needs the trial to end at least 48 hours out.
-  const trialEnd = m.bill_from ? Math.floor(Date.parse(`${m.bill_from}T08:00:00Z`) / 1000) : null;
-  const delayBilling = trialEnd !== null && trialEnd > Math.floor(Date.now() / 1000) + 3 * 86400;
+  // A program that starts billing on a set date charges only the registration now, right up to that date.
+  const trialEnd = firstBillingAt(m.bill_from);
   await asService((q) => q("update memberships set fee_paid_by = $2 where id = $1", [m.membership_id, f.paid_by]));
 
   const session = await stripe().checkout.sessions.create({
@@ -80,7 +80,7 @@ async function start(request: NextRequest, athleteId: string | null) {
     metadata: { membership_id: m.membership_id, org_id: m.org_id, ...(regCents ? { registration_fee_cents: String(regCents) } : {}) },
     subscription_data: {
       metadata: { membership_id: m.membership_id, org_id: m.org_id },
-      ...(delayBilling ? { trial_end: trialEnd! } : {}),
+      ...(trialEnd !== null ? { trial_end: trialEnd } : {}),
       ...(charge.direct ? { application_fee_percent: applicationFeePercent(f.paid_by) } : {}),
     },
     success_url: `${base}/family?paid=1`,

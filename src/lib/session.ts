@@ -13,8 +13,9 @@ const hash = (token: string) => createHash("sha256").update(token).digest("hex")
 const newToken = () => randomBytes(32).toString("base64url");
 
 export function normalizeEmail(raw: string): string | null {
-  const e = raw.trim().toLowerCase();
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && e.length <= 254 ? e : null;
+  // Drops what phones and copy-paste add (invisible characters, a trailing comma), then accepts only addresses email services will send to.
+  const e = raw.replace(/[\u200b-\u200f\u2060\ufeff]/g, "").trim().replace(/[,;.]+$/, "").toLowerCase();
+  return /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]([a-z0-9-]*[a-z0-9])$/.test(e) && e.length <= 254 ? e : null;
 }
 
 export class RateLimited extends Error {}

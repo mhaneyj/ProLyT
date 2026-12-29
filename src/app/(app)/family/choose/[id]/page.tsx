@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { billingDay, firstBillingAt } from "@/lib/domain/billing-start";
 import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { asUser } from "@/lib/db";
@@ -57,8 +58,8 @@ export default async function Training({ params, searchParams }: { params: Promi
   const sib = Math.max(0, ...plans.map((p) => p.sib));
   // A program can take registration now and start monthly billing later.
   const from = plans.find((p) => p.bill_from)?.bill_from ?? null;
-  const billFrom = from && Date.parse(`${from}T08:00:00Z`) > Date.now() + 3 * 86400_000
-    ? new Date(`${from}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }) : null;
+  const firstBill = firstBillingAt(from);
+  const billFrom = firstBill === null ? null : billingDay(firstBill);
   const familyFee = plans.some((p) => p.fee_paid_by === "family");
   const program = plans[0]?.program ?? "your program";
 

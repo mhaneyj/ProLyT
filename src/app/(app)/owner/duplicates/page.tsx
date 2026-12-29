@@ -25,7 +25,8 @@ export default async function Duplicates({ searchParams }: { searchParams: Promi
         <Card key={g[0].grp} className="flex flex-col gap-3">
           <div className="font-semibold">{g[0].name} <span className="text-[13px] font-normal text-muted">born {g[0].birth_date}</span></div>
           {g.map((r) => {
-            const other = g.find((x) => x.athlete_id !== r.athlete_id)!;
+            const others = g.filter((x) => x.athlete_id !== r.athlete_id);
+            const other = others.find((x) => x.billed) ?? others[0]; // the copy that stays: the paying one if there is one
             return (
               <div key={r.athlete_id} className="flex flex-col gap-2 rounded-lg border border-line p-3">
                 <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -33,7 +34,7 @@ export default async function Duplicates({ searchParams }: { searchParams: Promi
                   {r.billed ? <Pill tone="good">paying on Stripe</Pill> : null}
                 </div>
                 <div className="text-[13px] text-soft">{r.plans || "No plan"}{r.parent ? ` · ${r.parent}` : ""}</div>
-                {r.billed ? <p className="text-[12px] text-muted">This is the paying copy. Keep it.</p> : (
+                {r.billed ? <p className="text-[12px] text-muted">{other.billed ? "Both copies are paying, so this family may be billed twice. Cancel one plan, then contact support to merge them." : "This is the paying copy. Keep it."}</p> : (
                   <form action={removeDuplicate} className="flex flex-col gap-2">
                     <input type="hidden" name="remove" value={r.athlete_id} /><input type="hidden" name="keep" value={other.athlete_id} />
                     <label className="flex min-h-11 items-center gap-2 text-[13px]"><input type="checkbox" name="sure" className="size-5 accent-[var(--color-gold)]" /> Remove this one and keep the other. This can&apos;t be undone.</label>
