@@ -68,6 +68,11 @@ describe("plan seat caps", () => {
     await as(db, P, () => db.query("select choose_plan($1,$2)", [kid10, a]));
     expect((await db.query<any>("select plan_full($1) f", [b])).rows[0].f).toBe(true);
     await expect(as(db, P, () => db.query("select choose_plan($1,$2)", [kid6, b]))).rejects.toThrow(/full/);
+    // Coaches can still place an athlete past the limit on purpose (staff_add_membership sets this flag).
+    const place = (flag: string) => db.query(`select set_config('request.jwt.claims', $1, false), set_config('prolyt.staff_placement', $2, false)`, [flag ? JSON.stringify({ sub: P }) : "", flag]);
+    await place("1");
+    await db.query("insert into memberships (athlete_id, plan_id) values ($1,$2)", [kid6, b]);
+    await place("");
   });
 });
 

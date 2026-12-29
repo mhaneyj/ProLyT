@@ -24,6 +24,8 @@ where coalesce(btrim(p.phone), '') = '';
 -- 2. A plan can be limited to a range of school grades (Lem's class: grades 6 to 8).
 alter table plans add column if not exists min_grade int check (min_grade between 0 and 12);
 alter table plans add column if not exists max_grade int check (max_grade between 0 and 12);
+-- Drop first: on production this rule was already there but the update was not recorded, which blocked every later update.
+alter table plans drop constraint if exists plans_grade_range;
 alter table plans add constraint plans_grade_range check (min_grade is null or max_grade is null or min_grade <= max_grade) not valid;
 
 create or replace function plan_grade_ok(p_plan uuid, p_athlete uuid) returns text

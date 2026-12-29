@@ -1,5 +1,5 @@
 import { requirePlatformAdmin } from "@/lib/auth";
-import { asUser } from "@/lib/db";
+import { asService } from "@/lib/db";
 import { Card, Notice, Pill } from "@/components/ui";
 import { AdminTabs } from "../tabs";
 import { setCardOrderStatus } from "./actions";
@@ -9,8 +9,9 @@ export const metadata = { title: "Card orders · ProLyt admin" };
 type O = { id: string; athlete_id: string; athlete: string; email: string | null; tier: string; qty: number; status: string; note: string | null; created_at: string };
 
 export default async function CardOrders() {
-  const me = await requirePlatformAdmin();
-  const orders = await asUser(me.id, (q) => q<O>(`
+  // Staff-only page (checked here); reads emails, which app users can't.
+  await requirePlatformAdmin();
+  const orders = await asService((q) => q<O>(`
     select o.id, o.athlete_id, a.first_name || ' ' || a.last_name athlete, u.email, o.tier, o.qty, o.status, o.note, o.created_at::text
     from card_orders o join athletes a on a.id = o.athlete_id left join auth.users u on u.id = o.user_id
     order by (o.status = 'requested') desc, o.created_at desc limit 200`));

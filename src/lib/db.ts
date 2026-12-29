@@ -11,6 +11,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import type { Pool } from "pg";
 import { DEMO_SEED_SQL } from "./demo-seed";
 import { applyMigrations, pgliteExec } from "./migrations";
+import { openTransaction, surviveDroppedConnections } from "./pool";
 
 export type Q = <T = Record<string, unknown>>(sql: string, params?: unknown[]) => Promise<T[]>;
 
@@ -42,9 +43,12 @@ async function pool(): Promise<Pool> {
     const { Pool } = await import("pg");
     // Neon URLs say sslmode=require; pg treats that as verify-full and logs a warning on every start. Say it explicitly.
     const url = (process.env.DATABASE_URL ?? "").replace(/sslmode=(require|prefer|verify-ca)\b/, "sslmode=verify-full");
-    g.__gfPool = new Pool({ connectionString: url, max: 5, idleTimeoutMillis: 5 * 60_000 }) // keep connections warm between page views;
+    g.__gfPool = surviveDroppedConnections(new Pool({ connectionString: url, max: 5, idleTimeoutMillis: 5 * 60_000 })); // keep connections warm between page views
   }
   const p = g.__gfPool;
+  // Preview deployments can share production's database, so opening an unreviewed branch must never change its schema.
+  // Set PREVIEW_MIGRATIONS=1 on previews only if they have a database of their own.
+  if (process.env.VERCEL_ENV === "preview" && process.env.PREVIEW_MIGRATIONS !== "1") return p;
   gs.__gfSchema ??= ensureSchema(p).catch(async (e) => {
     // A brand-new database with no schema can't serve anything: fail and retry on the next request.
     const ready = await p.query("select to_regclass('public.orgs') is not null as ready").then((r) => Boolean(r.rows[0]?.ready)).catch(() => false);
@@ -106,17 +110,16 @@ async function run<T>(uid: string | null, service: boolean, fn: (q: Q) => Promis
     chain = job.catch(() => undefined);
     return job as Promise<T>;
   }
-  const client = await (await pool()).connect();
+  // One round trip to start: begin, who's asking, and (for user queries) the restricted role.
+  // claims holds only a validated uuid, so it's safe to inline.
+  const client = await openTransaction(await pool(), `begin; select set_config('request.jwt.claims', '${claims}', true)${service ? "" : "; set local role authenticated"}`);
   try {
-    // One round trip to start: begin, who's asking, and (for user queries) the restricted role.
-    // claims holds only a validated uuid, so it's safe to inline.
-    await client.query(`begin; select set_config('request.jwt.claims', '${claims}', true)${service ? "" : "; set local role authenticated"}`);
     const q: Q = async (sql, params) => (await client.query(sql, params as unknown[])).rows;
     const out = await fn(q);
     await client.query("commit");
     return out;
   } catch (e) {
-    await client.query("rollback");
+    await client.query("rollback").catch(() => undefined); // a dead connection can't roll back; keep the real error
     throw e;
   } finally {
     client.release();
