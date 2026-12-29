@@ -13,6 +13,8 @@ type H = {
   plus: number; tickets_open: number; programs: P[];
 };
 
+type Check = { key: string; level: "urgent" | "fix" | "tidy"; label: string; n: number; fix: string };
+
 const pct = (a: number, b: number) => (b ? Math.round((100 * a) / b) : 0);
 const ago = (iso: string | null) => {
   if (!iso) return "never";
@@ -24,6 +26,8 @@ const ago = (iso: string | null) => {
 export default async function Health() {
   const me = await requirePlatformAdmin();
   const [{ h }] = await asUser(me.id, (q) => q<{ h: H }>("select admin_health() h"));
+  const checks = await asUser(me.id, (q) => q<Check>("select key, level, label, n, fix from admin_data_check()"));
+  const open = checks.filter((c) => c.n > 0);
   const star = pct(h.tested_30d, h.athletes);
   const max = Math.max(1, ...h.weekly.map((w) => w.families));
   const thisWeek = h.weekly.at(-1)?.families ?? 0;
@@ -62,6 +66,16 @@ export default async function Health() {
           <div className="text-[11px] text-soft">Support →</div>
         </Link>
       </div>
+
+      <section aria-label="Data check" className="flex flex-col gap-2 rounded-xl border border-line p-3">
+        <div className="flex justify-between text-[12px] font-bold uppercase tracking-[1.5px] text-soft"><span>Data check</span><span className="text-muted">{checks.length - open.length} of {checks.length} clean</span></div>
+        {open.length === 0 ? <p className="text-sm text-good">Everything looks clean.</p> : open.map((c) => (
+          <div key={c.key} className="flex items-start gap-3 border-t border-line pt-2">
+            <span className={`tabular w-10 flex-none font-display text-[24px] leading-none ${c.level === "urgent" ? "text-bad" : c.level === "fix" ? "text-warn" : "text-soft"}`}>{c.n}</span>
+            <div className="min-w-0"><div className="text-sm font-semibold">{c.label}</div><div className="text-[12px] text-muted">{c.fix}</div></div>
+          </div>
+        ))}
+      </section>
 
       <section aria-label="Weekly active families" className="rounded-xl border border-line p-3">
         <div className="mb-2 flex justify-between text-[12px] font-bold uppercase tracking-[1.5px] text-soft"><span>Families opening the app, by week</span><span className="text-muted">8 weeks</span></div>

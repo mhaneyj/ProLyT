@@ -94,6 +94,8 @@ export async function GET(request: NextRequest) {
     try { await asService((q) => q("select run_coach_pool($1, $2)", [d.id, prevMonth])); }
     catch (e) { console.error("[payouts] coach pool failed for", d.id, e instanceof Error ? e.message : e); }
   }
+  // Moving money is its own switch: turning on the scheduled jobs must not start bank transfers by itself.
+  if (process.env.PAYOUTS_LIVE !== "1") return NextResponse.json({ ok: true, skipped: "Transfers are off (PAYOUTS_LIVE)", programs: orgs.length });
   const now = new Date().toISOString();
   const bal = await stripe().balance.retrieve();
   const budget: Budget = { left: bal.available.filter((b) => b.currency === "usd").reduce((s, b) => s + b.amount, 0) };

@@ -1397,6 +1397,8 @@ describe("ProLyt Trainer logs", () => {
 
 describe("autopilot", () => {
   it("finds tomorrow's reminders and families paying but not coming; claims each once; owner sees it; families can't run it", async () => {
+    // Mid-season: before a program's billing start these messages wait (tests/nudges-start.test.ts).
+    await db.query("update orgs set billing_starts_on = current_date - 60 where id = $1", [ORG]);
     // A brand-new athlete on a plan for 3 weeks who hasn't come in.
     const kid = (await db.query<{ id: string }>("insert into athletes (first_name, last_name, birth_date) values ('Quinn','Lapse','2012-05-01') returning id")).rows[0].id;
     await db.query("insert into guardians (athlete_id, user_id, is_primary) values ($1,$2,true)", [kid, PARENT_A]);
