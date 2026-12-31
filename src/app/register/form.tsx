@@ -1,7 +1,7 @@
 "use client";
 import { PolicyBlock, type Policy } from "./policy";
 import { OptionalConsents } from "./optional-consents";
-import { GuardianContact, LateFeeBox } from "./contact-fee";
+import { ExtraSessionsNote, GuardianContact, LateFeeBox } from "./contact-fee";
 import { ReadFirst } from "./agreements";
 import { ShirtField } from "./shirt-field";
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
@@ -42,7 +42,7 @@ function under13(birth: string) {
 const PLACEHOLDER: Record<string, string> = { hockey: "C, LW, RW, D, G", football: "OL, WR, QB…" };
 const title = (x: string) => x.replace(/\b\w/g, (c) => c.toUpperCase());
 
-export function RegisterForm({ coveredTeams = [], plans, stripe, sports = ["football"], policy = null, program = "the program", lateFeeCents = 0, regFeeCents = 0, shirt = false }: { shirt?: boolean; coveredTeams?: { id: string; name: string; note: string | null }[]; plans: Plan[]; stripe: boolean; sports?: string[]; policy?: Policy | null; program?: string; lateFeeCents?: number; regFeeCents?: number }) {
+export function RegisterForm({ coveredTeams = [], plans, stripe, sports = ["football"], policy = null, program = "the program", lateFeeCents = 0, regFeeCents = 0, extraCents = 0, shirt = false }: { extraCents?: number; shirt?: boolean; coveredTeams?: { id: string; name: string; note: string | null }[]; plans: Plan[]; stripe: boolean; sports?: string[]; policy?: Policy | null; program?: string; lateFeeCents?: number; regFeeCents?: number }) {
   const [sport, setSport] = useState(sports[0]);
   const [state, action, pending] = useActionState<RegisterState, FormData>(registerAthlete, {});
   const [birth, setBirth] = useState(state.values?.birth ?? "");
@@ -199,6 +199,7 @@ export function RegisterForm({ coveredTeams = [], plans, stripe, sports = ["foot
           <span>Optional: coaches may photograph and film my athlete for training and program use. Nothing is posted publicly without my approval each time. <Link href="/legal/media" target="_blank" className="underline">Read the photo permission</Link>.</span>
         </label>
         <OptionalConsents program={program} id="sms_phone" values={v} />
+        {extraCents > 0 && plan && !team ? <ExtraSessionsNote cents={extraCents} /> : null}
         {lateFeeCents > 0 && plan && !team ? <LateFeeBox cents={lateFeeCents} values={v} /> : null}
         {young ? (
           <label className="flex gap-3 rounded-lg border border-gold p-3 text-sm text-soft">

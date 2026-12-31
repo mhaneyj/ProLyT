@@ -136,6 +136,10 @@ export const LEGAL: Record<string, LegalDoc> = {
       { h: "Late payment fee", p: [
         "If {program} has a late payment fee, the amount is shown on the registration form before you agree. Overdue or unpaid balances may be subject to that fee after the due date has passed. The program applies the fee; it is not charged automatically by the app.",
       ] },
+      { h: "Extra sessions and make-ups", p: [
+        "Your membership includes a set number of sessions a week. If {program} sets an extra session price, it is shown on the registration form, and sessions your athlete attends beyond the membership's weekly sessions are charged at that price to the card on file for your membership. The first extra session in any 90 days is free. {program} reviews each extra session before it is charged and may waive it.",
+        "Sessions don't roll over to the next month. If you mark your athlete out in the app before a session starts, you get a make-up session to use the same month. A session called off for lightning also gives a make-up. Sessions missed without notice don't get a make-up.",
+      ] },
       { h: "Card fees and refunds", p: [
         "Card processing fees are the program's cost and are not added to your price unless the checkout page shows them.",
         "Questions about a charge or a refund go to {program} first: {contact}.",
