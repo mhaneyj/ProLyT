@@ -2,6 +2,7 @@
 import { startTransition, useActionState, useRef, useState } from "react";
 import { upload } from "@vercel/blob/client";
 import { addFilm, type FilmState } from "../actions";
+import { DRILLS } from "@/lib/domain/skills";
 
 const input = "min-h-12 w-full rounded-md border border-[#333] bg-[#111] px-3 text-cream";
 
@@ -64,6 +65,15 @@ export function FilmForm({ athlete, team, canUpload }: { athlete?: string; team?
         <label htmlFor="film-title" className="mb-1.5 block text-sm text-soft">Title</label>
         <input id="film-title" name="title" placeholder="Pass pro reps vs. Granite Bay" className={input} />
       </div>
+      {athlete ? (
+        <div>
+          <label htmlFor="film-drill" className="mb-1.5 block text-sm text-soft">Drill (optional, for the month-to-month compare)</label>
+          <select id="film-drill" name="drill" defaultValue="" className={input}>
+            <option value="">Not a drill clip</option>
+            {Object.entries(DRILLS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </div>
+      ) : null}
       <div className="flex items-center gap-4">
         <label className="flex items-center gap-2 text-sm text-soft">
           <select name="kind" aria-label="Type" defaultValue={team ? "game" : "training"} className="min-h-11 rounded-md border border-[#333] bg-[#111] px-2 text-cream">

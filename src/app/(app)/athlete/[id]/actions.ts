@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { sendAthleteLink } from "@/lib/athlete-links";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { isDrill } from "@/lib/domain/skills";
 import { requireMe } from "@/lib/auth";
 import { asUser, dbMessage } from "@/lib/db";
 import { cleanLink, parseClock, teamUploadPrefix, uploadPrefix } from "@/lib/film";
@@ -17,6 +18,7 @@ const schema = z.object({
   link: z.string().optional(),
   pathname: z.string().optional(),
   highlight: z.string().optional(),
+  drill: z.string().optional(),
 });
 
 export async function addFilm(_: FilmState, form: FormData): Promise<FilmState> {
@@ -43,9 +45,9 @@ export async function addFilm(_: FilmState, form: FormData): Promise<FilmState> 
         order by (pa.org_id = $2) desc nulls last, pa.joined_at limit 1`, [athlete, me.orgId]);
       if (!org) throw new Error("Connect this athlete to a program first");
       await q(
-        `insert into film (org_id, athlete_id, storage_path, title, kind, is_highlight, uploaded_by)
-         values ($1, $2, $3, $4, $5::film_kind, $6, $7)`,
-        [org.org_id, athlete, storage, d.title, d.kind, d.highlight === "on", me.id]);
+        `insert into film (org_id, athlete_id, storage_path, title, kind, is_highlight, uploaded_by, drill)
+         values ($1, $2, $3, $4, $5::film_kind, $6, $7, $8)`,
+        [org.org_id, athlete, storage, d.title, d.kind, d.highlight === "on", me.id, isDrill(d.drill) ? d.drill : null]);
     });
   } catch (e) {
     return { error: dbMessage(e) };

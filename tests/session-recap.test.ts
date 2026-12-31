@@ -49,4 +49,25 @@ describe("after-action recap", () => {
     const isNew = Object.fromEntries(r.rows.map((x) => [x.id, x.is_new]));
     expect([isNew[kids[0]], isNew[kids[1]], isNew[kids[2]]]).toEqual([false, true, true]);
   });
+
+describe("skill ratings", () => {
+  const rate = (who: string, kid: string, skill: string, n: number) => as(db, who, () => db.query("select save_skill_rating($1,$2,$3,$4)", [s2, kid, skill, n]));
+  it("a coach rates athletes checked in, 1 to 5, once per session per skill", async () => {
+    await rate(COACH, kids[0], "first_step", 3);
+    await rate(COACH, kids[0], "first_step", 4); // a second save replaces the first
+    const r = await db.query<{ rating: number }>("select rating from skill_ratings where athlete_id = $1 and skill = 'first_step'", [kids[0]]);
+    expect(r.rows).toEqual([{ rating: 4 }]);
+  });
+  it("refuses bad numbers, absent athletes and parents", async () => {
+    await expect(rate(COACH, kids[0], "hands", 6)).rejects.toThrow(/1 to 5/);
+    await expect(rate(COACH, kids[0], "hands", 0)).rejects.toThrow(/1 to 5/);
+    await expect(rate(COACH, kids[2], "hands", 3)).rejects.toThrow(/checked in/);
+    await expect(rate(PARENT, kids[0], "hands", 3)).rejects.toThrow(/Coaches only/);
+    await expect(as(db, COACH, () => db.query("insert into skill_ratings (athlete_id, org_id, coach_id, skill, rating) values ($1,$2,$3,'hands',5)", [kids[0], ORG, COACH]))).rejects.toThrow();
+  });
+  it("families of other kids can't read a kid's ratings", async () => {
+    const seen = await as(db, PARENT, () => db.query("select * from skill_ratings where athlete_id = $1", [kids[0]]));
+    expect(seen.rows).toHaveLength(0);
+  });
+});
 });

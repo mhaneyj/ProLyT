@@ -10,6 +10,7 @@ import { addNote } from "@/app/(app)/athlete/[id]/actions";
 import { addToSession, allHere, removeFromSession, sendRecap, toggleHere } from "./actions";
 import { QuickEntry } from "./quick-entry";
 import { VoiceEntry } from "./voice-entry";
+import { DebriefEntry } from "./debrief-entry";
 
 export const metadata = { title: "Session" };
 
@@ -196,6 +197,16 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
               return { id: r.id, name: `${r.first_name} ${r.last_name}`, best: b === null ? null : formatValue(t, b) };
             })} />}
         </section>
+      ) : null}
+
+      {here && canLog ? (
+        <Card>
+          <section id="debrief" className="flex scroll-mt-4 flex-col gap-3">
+            <SectionLabel>60-second debrief</SectionLabel>
+            <p className="-mt-1 text-[13px] text-soft">Rate a few skills and leave notes by talking, right after practice. Nothing saves until you check it.</p>
+            <DebriefEntry session={s.id} athletes={roster.filter((r) => r.status === "present").map((r) => ({ id: r.id, first: r.first_name, last: r.last_name, position: r.position }))} />
+          </section>
+        </Card>
       ) : null}
 
       {here && canLog ? (
