@@ -5,6 +5,7 @@ import { asUser } from "@/lib/db";
 import { dayTime } from "@/lib/domain/format";
 import { bySession, slotLabel, SLOT_POSITIONS, type BoardRow } from "@/lib/domain/coach-slots";
 import { Card, Empty, Notice, Pill, Title } from "@/components/ui";
+import { HowTo } from "@/components/how-to";
 import { removeCoach, setSlots } from "./actions";
 
 export const metadata = { title: "Coach shifts" };
@@ -33,6 +34,13 @@ export default async function CoachShifts({ searchParams }: { searchParams: Prom
     <>
       <Link href="/owner" className="min-h-11 py-3 text-sm text-muted hover:text-cream">← Dashboard</Link>
       <Title sub="Add coach slots to the sessions that need coaches. Coaches claim them on their Pick shifts screen. Leave a session with no slots if it needs no coaches.">Coach shifts</Title>
+      <HowTo open={rows.length === 0} title="How coach shifts work (1 minute)" steps={[
+        <>Post your sessions first (Tuesday and Thursday practice, weekend camps). Lem&apos;s Wednesday class needs no coach slots, so leave it alone.</>,
+        <>Below, check every session that needs coaches, pick a position, and set how many coaches it needs. Two is the default. Do the whole month at once.</>,
+        <>Repeat for each position: QB, skill, defense, the Trenches, and each 7v7 team.</>,
+        <>Coaches get them on their Pick shifts screen and can claim a whole month in one tap. A slot closes when it&apos;s full.</>,
+        <>Watch the red open count. Each coach on a session is credited their session pay when the first kid is checked in, plus the 7v7 bonus on a 7v7 slot. It pays out Friday.</>,
+      ]} tip="Need to swap someone? Tap Remove next to their name. Coaches can drop a shift themselves up to 24 hours before; after that it's yours to change." />
       {sp.ok ? <Notice tone="good">{sp.ok}</Notice> : null}
       {sp.error ? <Notice tone="bad">{sp.error}</Notice> : null}
       {board.length ? (

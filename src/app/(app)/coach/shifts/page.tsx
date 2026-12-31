@@ -17,11 +17,15 @@ export default async function PickShifts({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const me = await requireRole("coach", "owner");
   if (!me.features.coach_shifts) notFound();
-  const rows = await asUser(me.id, (q) => q<BoardRow>("select * from coach_slot_board($1, 63)", [me.orgId]));
+  const { rows, mine: myPos } = await asUser(me.id, async (q) => ({
+    rows: await q<BoardRow>("select * from coach_slot_board($1, 63)", [me.orgId]),
+    mine: ((await q<{ p: string[] }>("select coach_positions p from org_members where user_id = $1 and org_id = $2 and role = 'coach' limit 1", [me.id, me.orgId]))[0]?.p ?? []),
+  }));
   const sessions = bySession(rows);
   const mine = sessions.filter((s) => s.mine);
   const months = [...new Set(rows.map((r) => monthKey(r.starts_at, TZ)))];
-  const positions = [...new Set(rows.map((r) => r.pos))];
+  // The coach's own positions first, so the month picker starts on what they coach.
+  const positions = [...new Set(rows.map((r) => r.pos))].sort((a, b) => Number(myPos.includes(b)) - Number(myPos.includes(a)));
 
   return (
     <>
