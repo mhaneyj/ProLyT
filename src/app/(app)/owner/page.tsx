@@ -177,6 +177,11 @@ export default async function Owner() {
         <Stat label="Active" value={d.k.active} tone="good" />
         <Stat label="Attendance taken" value={d.k.logged === null ? "—" : `${d.k.logged}%`} />
       </div>
+      {!me.features.coach_shifts ? null : <Link href="/owner/shifts" className="flex items-center justify-between gap-3 rounded-[14px] border border-line bg-panel p-4 hover:border-gold">
+        <span className="min-w-0"><span className="block font-semibold">Coach shifts</span>
+          <span className="mt-1 block text-xs text-soft">Add coach slots to sessions, see who claimed them, and spot open slots.</span></span>
+        <span className="flex-none text-sm font-bold text-gold">Open →</span>
+      </Link>}
       <Link href="/owner/pay" className="flex items-center justify-between gap-3 rounded-[14px] border border-line bg-panel p-4 hover:border-gold">
         <span className="min-w-0"><span className="block text-sm text-muted">{d.k.direct ? "Coach pay · owed to coaches" : `Coach pay · next payout ${nextFriday()}`}</span>
           <span className="tabular block font-display text-[28px] leading-none">{money(d.k.due)}</span>

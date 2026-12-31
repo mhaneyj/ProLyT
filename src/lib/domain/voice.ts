@@ -12,7 +12,7 @@ const ONES: Record<string, number> = {
 const TENS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fourty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
 
 /** Word list → tokens where spoken numbers become digit strings ("twenty four" → "24", "point" → "."). */
-function numberize(words: string[]): string[] {
+export function numberize(words: string[]): string[] {
   const out: string[] = [];
   for (let i = 0; i < words.length; i++) {
     const w = words[i];

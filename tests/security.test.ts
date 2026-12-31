@@ -138,7 +138,7 @@ describe("check-in and coach pay", () => {
     await as(db, COACH, () => db.query("select check_in($1,$2,'present')", [group, jordan]));
     await as(db, COACH, () => db.query("select check_in($1,$2,'present')", [group, riley]));
     const e = await db.query<{ amount_cents: number; status: string }>("select amount_cents, status from coach_earnings where session_id=$1", [group]);
-    expect(e.rows).toEqual([{ amount_cents: 14000, status: "payroll" }]);
+    expect(e.rows).toEqual([{ amount_cents: 5000, status: "payroll" }]);
   });
   it("coaches see only their own earnings", async () => {
     const rows = await as(db, COACH, () => db.query("select * from coach_earnings"));

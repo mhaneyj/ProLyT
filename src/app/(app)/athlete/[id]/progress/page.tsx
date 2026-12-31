@@ -4,6 +4,8 @@ import { asUser } from "@/lib/db";
 import { shortDate } from "@/lib/domain/format";
 import { METRICS, SOURCE_LABEL, bestOfficial, formatValue, improvement, metricLabel, type Source } from "@/lib/domain/metrics";
 import { NoteCard } from "@/components/athlete";
+import { Player } from "@/components/player";
+import { DRILLS, SKILLS, skillLabel } from "@/lib/domain/skills";
 import { Empty, Pill, SectionLabel } from "@/components/ui";
 import { loadAthlete } from "../header";
 
@@ -42,7 +44,10 @@ export default async function Progress({ params, searchParams }: { params: Promi
   const sp = await searchParams;
   const me = await requireMe();
   const { a, switcher } = await loadAthlete(me, id, "/progress");
-  const { rows, notes } = await asUser(me.id, async (q) => ({
+  const { rows, notes, ratings, drills } = await asUser(me.id, async (q) => ({
+    ratings: await q<{ skill: string; rating: number; rated_at: string }>("select skill, rating, rated_at from skill_ratings where athlete_id = $1 order by rated_at", [id]),
+    drills: await q<{ id: string; drill: string; storage_path: string; title: string; created_at: string }>(
+      "select id, drill, storage_path, title, created_at from film where athlete_id = $1 and drill is not null order by created_at", [id]),
     rows: await q<Row>("select metric, value::float value, source, recorded_at from results where athlete_id = $1 order by recorded_at", [id]),
     notes: await q<{ id: string; body: string; focus: string | null; coach: string | null; created_at: string }>(`
       select n.id, n.body, n.focus, p.full_name coach, n.created_at from coach_notes n left join profiles p on p.id = n.coach_id
@@ -55,6 +60,17 @@ export default async function Progress({ params, searchParams }: { params: Promi
   const official = all.filter((r) => r.source !== "self_reported");
   const imp = official.length > 1 ? improvement(m, official[0].value, official.at(-1)!.value) : null;
   const best = m ? bestOfficial(m, all) : null;
+  const skills = [...new Set(ratings.map((r) => r.skill))].filter((k) => k in SKILLS).map((k) => {
+    const rs = ratings.filter((r) => r.skill === k);
+    return { skill: k, first: rs[0].rating, last: rs.at(-1)!.rating, count: rs.length };
+  });
+  // First and latest clip of each drill, at least 3 weeks apart.
+  const compares = Object.keys(DRILLS).flatMap((d) => {
+    const fs = drills.filter((f) => f.drill === d);
+    if (fs.length < 2) return [];
+    const then = fs[0], now = fs.at(-1)!;
+    return new Date(now.created_at).getTime() - new Date(then.created_at).getTime() >= 21 * 86400_000 ? [{ drill: d, then, now }] : [];
+  });
 
   return (
     <>
@@ -116,6 +132,44 @@ export default async function Progress({ params, searchParams }: { params: Promi
           </details>
         </>
       )}
+
+      {skills.length ? (
+        <section className="flex flex-col gap-2">
+          <SectionLabel>Skills · rated by coaches</SectionLabel>
+          <div className="rounded-[14px] border border-line bg-panel p-4">
+            <ul className="flex flex-col gap-3">
+              {skills.map((k) => (
+                <li key={k.skill}>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-semibold">{skillLabel(k.skill)}</span>
+                    <span className="tabular text-soft">
+                      {k.count > 1 ? <><span className="text-muted">{k.first} → </span><span className={k.last > k.first ? "font-bold text-good" : k.last < k.first ? "font-bold text-warn" : "font-bold"}>{k.last}</span></> : <span className="font-bold">{k.last}</span>}
+                      <span className="text-muted"> / 5</span>
+                    </span>
+                  </div>
+                  <div className="mt-1 flex gap-1" aria-hidden="true">{[1, 2, 3, 4, 5].map((n) => <span key={n} className={`h-2 flex-1 rounded-full ${n <= k.last ? "bg-gold" : "bg-[#2a2a2a]"}`} />)}</div>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 text-xs text-muted">Each number is a coach&apos;s rating from practice, 1 to 5. Shows the first rating and the latest; {skills.reduce((t, k) => t + k.count, 0)} ratings so far.</p>
+          </div>
+        </section>
+      ) : null}
+
+      {compares.length ? (
+        <section className="flex flex-col gap-2">
+          <SectionLabel>Film · then and now</SectionLabel>
+          {compares.map((c) => (
+            <div key={c.drill} className="rounded-[14px] border border-line bg-panel p-3">
+              <div className="mb-2 text-sm font-semibold">{DRILLS[c.drill]}</div>
+              <div className="grid grid-cols-2 gap-2">
+                <div><Player id={c.then.id} storagePath={c.then.storage_path} title={c.then.title} /><div className="mt-1 text-[11px] text-muted">{shortDate(c.then.created_at)}</div></div>
+                <div><Player id={c.now.id} storagePath={c.now.storage_path} title={c.now.title} /><div className="mt-1 text-[11px] text-muted">{shortDate(c.now.created_at)}</div></div>
+              </div>
+            </div>
+          ))}
+        </section>
+      ) : null}
 
       <section className="flex flex-col gap-2">
         <SectionLabel>Coach notes</SectionLabel>
