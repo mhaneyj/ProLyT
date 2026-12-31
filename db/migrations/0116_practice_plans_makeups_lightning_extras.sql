@@ -68,11 +68,13 @@ begin
   if p_plan is not null then
     select id into v from practice_plans where id = p_plan and org_id = p_org;
     if v is null then raise exception 'Unknown plan'; end if;
-    update practice_plans set name = trim(p_name), focus = nullif(trim(coalesce(p_focus, '')), ''), updated_at = now() where id = v;
+    -- Saving a session plan takes it back to a draft, so coaches never see half-finished changes; publish shows them.
+    update practice_plans set name = trim(p_name), focus = nullif(trim(coalesce(p_focus, '')), ''), updated_at = now(),
+      published_at = null where id = v;
   elsif p_session is not null then
     insert into practice_plans (org_id, name, template, session_id, focus, created_by)
     values (p_org, trim(p_name), false, p_session, nullif(trim(coalesce(p_focus, '')), ''), auth.uid())
-    on conflict (session_id) do update set name = excluded.name, focus = excluded.focus, updated_at = now()
+    on conflict (session_id) do update set name = excluded.name, focus = excluded.focus, updated_at = now(), published_at = null
     returning id into v;
   else
     insert into practice_plans (org_id, name, template, focus, created_by)
@@ -317,14 +319,16 @@ begin
   select count(*) into n from attendance at join sessions x on x.id = at.session_id
     where at.athlete_id = new.athlete_id and at.status = 'present' and x.org_id = s.org_id and x.kind = 'group'
       and coalesce(x.price_cents, 0) = 0 and x.canceled_at is null and week_start(x.starts_at) = week_start(s.starts_at)
-      and (x.starts_at, x.id) <= (s.starts_at, s.id);
+      and not exists (select 1 from extra_session_charges e where e.session_id = x.id and e.athlete_id = new.athlete_id);
+  -- n counts this week's present sessions that aren't already recorded as extras (check-ins can come in any order).
   if n <= pl.per_week then return new; end if;
   if exists (select 1 from session_payments p where p.session_id = s.id and p.athlete_id = new.athlete_id and p.status = 'paid') then return new; end if;
   select * into o from orgs where id = s.org_id;
-  select id into c from makeup_credits
-    where athlete_id = new.athlete_id and org_id = s.org_id and used_at is null
-      and expires_on >= (s.starts_at at time zone 'America/Los_Angeles')::date and source_session is distinct from s.id
-    order by expires_on limit 1 for update;
+  select m.id into c from makeup_credits m left join sessions src on src.id = m.source_session
+    where m.athlete_id = new.athlete_id and m.org_id = s.org_id and m.used_at is null and m.source_session is distinct from s.id
+      and (s.starts_at at time zone 'America/Los_Angeles')::date <= m.expires_on
+      and (src.starts_at is null or (s.starts_at at time zone 'America/Los_Angeles')::date >= date_trunc('month', src.starts_at at time zone 'America/Los_Angeles')::date)
+    order by m.expires_on limit 1 for update of m;
   if c is not null then
     update makeup_credits set used_session = s.id, used_at = now() where id = c;
     st := 'makeup'; amt := 0;
@@ -370,6 +374,13 @@ begin
   where id = p_id and status in ('pending', 'failed');
 end $$;
 revoke execute on function record_extra_charge(uuid, text, text, text, uuid) from public, authenticated, anon;
+
+-- Remember the Stripe payment before it's confirmed, so a retry reuses it and a family is never charged twice.
+create or replace function attach_extra_intent(p_id uuid, p_intent text)
+returns void language sql security definer set search_path = public as $$
+  update extra_session_charges set stripe_payment_intent = p_intent where id = p_id and status in ('pending', 'failed') and stripe_payment_intent is null;
+$$;
+revoke execute on function attach_extra_intent(uuid, text) from public, authenticated, anon;
 
 -- Owner sets the extra session price (Game-Fit: $50, the same as Lem's drop-in).
 create or replace function set_extra_price(p_org uuid, p_cents int)

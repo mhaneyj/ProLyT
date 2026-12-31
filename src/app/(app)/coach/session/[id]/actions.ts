@@ -19,7 +19,7 @@ export async function checkIn(form: FormData) {
   const status = String(form.get("status"));
   if (!["present", "absent", "excused"].includes(status)) return;
   await asUser(me.id, (q) => q("select check_in($1, $2, $3::attendance_status)", [session, athlete, status]));
-  if (me.features.extra_charges) after(() => notifyExtras(session).catch(() => null));
+  if (me.features.extra_charges) after(() => notifyExtras(session).catch((e) => console.error("[extras] notify failed:", e)));
   revalidatePath(`/coach/session/${session}`);
 }
 
@@ -125,7 +125,7 @@ export async function toggleHere(form: FormData) {
   const session = String(form.get("session")), athlete = String(form.get("athlete"));
   const next = form.get("here") === "1" ? "absent" : "present";
   await asUser(me.id, (q) => q("select check_in($1, $2, $3::attendance_status)", [session, athlete, next]));
-  if (me.features.extra_charges) after(() => notifyExtras(session).catch(() => null));
+  if (me.features.extra_charges) after(() => notifyExtras(session).catch((e) => console.error("[extras] notify failed:", e)));
   revalidatePath(`/coach/session/${session}`);
 }
 
@@ -138,7 +138,7 @@ export async function allHere(form: FormData) {
       where sa.session_id = $1 and not exists (select 1 from attendance a where a.session_id = $1 and a.athlete_id = sa.athlete_id)`, [session]);
     for (const r of rows) await q("select check_in($1, $2, 'present')", [session, r.athlete_id]);
   });
-  if (me.features.extra_charges) after(() => notifyExtras(session).catch(() => null));
+  if (me.features.extra_charges) after(() => notifyExtras(session).catch((e) => console.error("[extras] notify failed:", e)));
   revalidatePath(`/coach/session/${session}`);
 }
 

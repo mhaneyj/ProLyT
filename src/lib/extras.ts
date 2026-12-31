@@ -13,10 +13,13 @@ const dollars = (c: number) => `$${(c / 100).toFixed(c % 100 ? 2 : 0)}`;
  */
 export async function notifyExtras(sessionId: string) {
   const rows = await asService((q) => q<{ id: string; athlete_id: string; status: string; amount_cents: number; first: string; plan: string | null; per_week: number | null; price: number | null }>(`
-    update extra_session_charges e set notified_at = now()
-    from athletes a, orgs o, lateral (select * from athlete_plan(e.athlete_id, e.org_id)) pl
-    where e.session_id = $1 and e.notified_at is null and a.id = e.athlete_id and o.id = e.org_id and e.status in ('free', 'makeup', 'pending')
-    returning e.id, e.athlete_id, e.status, e.amount_cents, a.first_name first, pl.plan, pl.per_week, o.extra_price_cents price`, [sessionId]));
+    with claimed as (
+      update extra_session_charges set notified_at = now()
+      where session_id = $1 and notified_at is null and status in ('free', 'makeup', 'pending')
+      returning id, athlete_id, org_id, status, amount_cents)
+    select c.id, c.athlete_id, c.status, c.amount_cents, a.first_name first, pl.plan, pl.per_week, o.extra_price_cents price
+    from claimed c join athletes a on a.id = c.athlete_id join orgs o on o.id = c.org_id
+    left join lateral (select * from athlete_plan(c.athlete_id, c.org_id)) pl on true`, [sessionId]));
   for (const r of rows) {
     const covers = r.per_week ? `Your ${r.plan ? `${r.plan} ` : ""}plan covers ${r.per_week} a week.` : "";
     const body = r.status === "makeup" ? `${r.first} trained an extra session this week. It used a make-up credit, so there's nothing to pay.`
@@ -33,8 +36,8 @@ export type ChargeResult = { ok: true } | { ok: false; error: string };
  * Only for programs paid directly (the program is the seller). The owner taps Charge; nothing runs on its own.
  */
 export async function chargeExtra(chargeId: string, byUser: string): Promise<ChargeResult> {
-  const [c] = await asService((q) => q<{ id: string; org_id: string; athlete_id: string; amount_cents: number; status: string; first: string; title: string; program: string; sub: string | null; paid_by: "program" | "family" }>(`
-    select e.id, e.org_id, e.athlete_id, e.amount_cents, e.status, a.first_name first, s.title, o.name program, o.fee_paid_by paid_by,
+  const [c] = await asService((q) => q<{ id: string; org_id: string; athlete_id: string; amount_cents: number; status: string; first: string; title: string; program: string; sub: string | null; paid_by: "program" | "family"; intent: string | null }>(`
+    select e.id, e.org_id, e.athlete_id, e.amount_cents, e.status, e.stripe_payment_intent intent, a.first_name first, s.title, o.name program, o.fee_paid_by paid_by,
       (select m.stripe_subscription_id from memberships m join plans p on p.id = m.plan_id
         where m.athlete_id = e.athlete_id and p.org_id = e.org_id and m.status in ('active', 'past_due') and m.stripe_subscription_id is not null
         order by p.class_only, m.created_at desc limit 1) sub
@@ -59,18 +62,25 @@ export async function chargeExtra(chargeId: string, byUser: string): Promise<Cha
     const pm = typeof pmRaw === "string" ? pmRaw : pmRaw?.id;
     if (!pm) return fail("No saved card on the membership. Ask the family to update their card, or collect it in person.");
     const { feeCents, totalCents } = priceWithFee(c.amount_cents, c.paid_by);
-    const pi = await stripe().paymentIntents.create({
-      amount: totalCents, currency: "usd", customer, payment_method: pm, off_session: true, confirm: true,
+    // One payment per extra session, ever. It's saved before it's confirmed, so a retry (after a decline, or after a
+    // hiccup recording the result) reuses it and can never charge the family twice.
+    let pi = c.intent ? await stripe().paymentIntents.retrieve(c.intent, {}, opts) : await stripe().paymentIntents.create({
+      amount: totalCents, currency: "usd", customer, payment_method: pm, off_session: true,
       description: `${c.program} · extra session · ${c.first} · ${c.title}`,
       metadata: { extra_charge_id: c.id, org_id: c.org_id, athlete_id: c.athlete_id },
       application_fee_amount: feeCents,
-    }, { ...opts, idempotencyKey: `extra-${c.id}-${Math.floor(Date.now() / 60000)}` });
+    }, { ...opts, idempotencyKey: `extra-${c.id}` });
+    if (!c.intent) await asService((q) => q("select attach_extra_intent($1, $2)", [c.id, pi.id]));
+    if (pi.status === "requires_payment_method" || pi.status === "requires_confirmation") {
+      pi = await stripe().paymentIntents.confirm(pi.id, { payment_method: pm, off_session: true }, opts);
+    }
+    if (pi.status === "processing") return { ok: false, error: "Stripe is still processing this payment. Check back in a few minutes." };
     if (pi.status !== "succeeded") return fail(`The card needs the family's approval (${pi.status}). Ask them to update their card.`, pi.id);
     await asService((q) => q("select record_extra_charge($1, 'charged', $2, null, $3)", [c.id, pi.id, byUser]));
     await pushTo(await familyOf(c.athlete_id), { title: "Extra session charged", body: `${dollars(totalCents)} was charged to your card for ${c.first}'s extra session (${c.title}).`, url: "/family", tag: `extra-${c.id}` });
     return { ok: true };
   } catch (e) {
     const msg = e instanceof Error && "code" in e && (e as { code?: string }).code === "card_declined" ? "The card was declined. Ask the family to update their card." : "Stripe didn't accept the charge. Nothing was taken.";
-    return fail(msg);
+    return fail(msg, c.intent);
   }
 }

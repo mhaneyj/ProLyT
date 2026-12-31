@@ -54,8 +54,8 @@ export async function savePracticePlan(input: z.infer<typeof planSchema>): Promi
     });
     revalidatePath(BACK);
     if (d.session) revalidatePath(`/coach/session/${d.session}`);
-    if (d.mode === "publish" && d.session) after(() => notifyCoaches(d.session!).catch(() => null));
-    return { id, ok: d.mode === "publish" ? "Published. The coaches on this session were notified." : asTemplate ? "Saved as a template. Use it on other nights from Practice plans." : "Draft saved. Coaches see it once you publish." };
+    if (d.mode === "publish" && d.session) after(() => notifyCoaches(d.session!).catch((e) => console.error("[practice] notify failed:", e)));
+    return { id, ok: d.mode === "publish" ? "Published. The coaches on this session were notified." : asTemplate ? "Saved as a template. Use it on other nights from Practice plans." : "Draft saved. Coaches don't see it until you publish." };
   } catch (e) {
     return { error: dbMessage(e) };
   }
@@ -70,7 +70,7 @@ export async function applyTemplate(form: FormData) {
   let n = 0;
   try { n = (await asUser(me.id, (q) => q<{ n: number }>("select apply_practice_template($1, $2::uuid[]) n", [tpl, sessions])))[0].n; }
   catch (e) { redirect(`${BACK}?error=${encodeURIComponent(dbMessage(e))}`); }
-  after(async () => { for (const s of sessions) await notifyCoaches(s).catch(() => null); });
+  after(async () => { for (const s of sessions) await notifyCoaches(s).catch((e) => console.error("[practice] notify failed:", e)); });
   revalidatePath(BACK);
   redirect(`${BACK}?ok=${encodeURIComponent(`Published on ${n} ${n === 1 ? "session" : "sessions"}. Their coaches were notified.`)}`);
 }

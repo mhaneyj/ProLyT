@@ -20,6 +20,7 @@ export function PlanEditor(p: Props) {
   const [msg, setMsg] = useState<{ ok?: string; error?: string }>({});
   const [pending, start] = useTransition();
   const [planId, setPlanId] = useState(p.planId);
+  const [live, setLive] = useState(p.published);
 
   const total = nightMinutes(blocks.map((b) => ({ minutes: Number(b.minutes) || 0, with_prev: b.with_prev })));
   const times = useMemo(() => (p.startsAt ? blockTimes(p.startsAt, blocks.map((b) => ({ minutes: Number(b.minutes) || 0, with_prev: b.with_prev }))) : null), [p.startsAt, blocks]);
@@ -35,7 +36,7 @@ export function PlanEditor(p: Props) {
       blocks: blocks.map((b, i) => ({ minutes: Number(b.minutes), title: b.title, grp: b.grp, drills: b.drills, focus: (b.focus ?? "").trim() || null, with_prev: i > 0 && Boolean(b.with_prev) })),
     });
     setMsg(r);
-    if (r.id && mode !== "template") setPlanId(r.id);
+    if (r.id && mode !== "template") { setPlanId(r.id); setLive(mode === "publish"); }
     if (r.ok) router.refresh();
   });
 
@@ -102,7 +103,7 @@ export function PlanEditor(p: Props) {
         <div className="mx-auto flex max-w-xl flex-col gap-2">
           <div className="flex items-center justify-between text-sm">
             <span>Total <b>{total} min</b>{p.sessionMinutes ? <span className={total > p.sessionMinutes ? " text-bad" : " text-soft"}> of {p.sessionMinutes}{total > p.sessionMinutes ? ", too long" : ""}</span> : null}</span>
-            {p.sessionId ? <span className="text-xs text-soft">{p.published ? "Published" : "Not published yet"}</span> : null}
+            {p.sessionId ? <span className="text-xs text-soft">{live ? "Coaches can see this" : "Draft · coaches can't see it"}</span> : null}
           </div>
           {msg.error ? <p role="alert" className="text-sm text-bad">{msg.error}</p> : msg.ok ? <p role="status" className="text-sm text-good">{msg.ok}</p> : null}
           <div className="flex gap-2">
@@ -110,8 +111,8 @@ export function PlanEditor(p: Props) {
               <button disabled={pending} onClick={() => save("draft")} className="min-h-12 flex-1 rounded-md bg-gold font-cond text-[16px] font-extrabold uppercase tracking-[1.5px] text-on-gold disabled:opacity-50">{pending ? "Saving…" : "Save template"}</button>
             ) : (
               <>
-                <button disabled={pending} onClick={() => save("draft")} className={`${small} min-h-12 flex-1`}>Save draft</button>
-                <button disabled={pending} onClick={() => save("publish")} className="min-h-12 flex-[1.4] rounded-md bg-gold font-cond text-[16px] font-extrabold uppercase tracking-[1.5px] text-on-gold disabled:opacity-50">{pending ? "Saving…" : "Publish to coaches"}</button>
+                <button disabled={pending} onClick={() => save("draft")} className={`${small} min-h-12 flex-1`}>{live ? "Unpublish, save draft" : "Save draft"}</button>
+                <button disabled={pending} onClick={() => save("publish")} className="min-h-12 flex-[1.4] rounded-md bg-gold font-cond text-[16px] font-extrabold uppercase tracking-[1.5px] text-on-gold disabled:opacity-50">{pending ? "Saving…" : live ? "Publish changes" : "Publish to coaches"}</button>
               </>
             )}
           </div>
