@@ -25,14 +25,17 @@ export default async function Register() {
       </main>
     );
   }
-  const { plans, existing, sports, policy, lateFeeCents, regFeeCents, shirt, coveredTeams } = await asUser(me.id, async (q) => {
-    const [o] = await q<{ sports: string[]; t: string | null; x: string | null; lf: number | null; rf: number | null; shirt: boolean }>(
-      "select sports, commitment_title t, commitment_text x, late_fee_cents lf, registration_fee_cents rf, shirt_included shirt from orgs where id = $1", [brand.id]);
+  const { plans, existing, sports, policy, lateFeeCents, regFeeCents, extraCents, shirt, coveredTeams } = await asUser(me.id, async (q) => {
+    const [o] = await q<{ sports: string[]; t: string | null; x: string | null; lf: number | null; rf: number | null; xc: number | null; shirt: boolean }>(
+      `select sports, commitment_title t, commitment_text x, late_fee_cents lf, registration_fee_cents rf, shirt_included shirt,
+         case when coalesce((org_features(id) ->> 'extra_charges')::boolean, true) then extra_price_cents end xc
+       from orgs where id = $1`, [brand.id]);
     return {
     sports: o?.sports ?? ["football"],
     coveredTeams: await q<{ id: string; name: string; note: string | null }>("select t.id, t.name, g.reason note from teams t join coverage_grants g on g.team_id = t.id and g.ended_at is null and (g.ends_on is null or g.ends_on >= current_date) where t.org_id = $1 order by t.name", [brand.id]),
     lateFeeCents: o?.lf ?? 0,
     regFeeCents: o?.rf ?? 0,
+    extraCents: o?.xc ?? 0,
     shirt: o?.shirt ?? false,
     policy: o?.x ? ({ title: o.t ?? "Program commitment", text: o.x } satisfies Policy) : null,
     plans: await q<{ id: string; name: string; price_cents: number; sessions_per_week: number | null; min_grade: number | null; max_grade: number | null; full: boolean }>(
@@ -62,7 +65,7 @@ export default async function Register() {
         <Card accent>
           <div className="font-semibold">Already on ProLyt?</div>
           <p className="mb-3 mt-1 text-sm text-soft">Bring their profile and verified results with them. {brand.name} only sees it once you connect.</p>
-          <ConnectForm athletes={existing} plans={plans.filter((x) => x.min_grade === null && x.max_grade === null)} policy={policy} program={brand.name} lateFeeCents={lateFeeCents} regFeeCents={regFeeCents} shirt={shirt} />
+          <ConnectForm athletes={existing} plans={plans.filter((x) => x.min_grade === null && x.max_grade === null)} policy={policy} program={brand.name} lateFeeCents={lateFeeCents} regFeeCents={regFeeCents} extraCents={extraCents} shirt={shirt} />
         </Card>
       ) : null}
 
@@ -70,7 +73,7 @@ export default async function Register() {
         <h2 className="font-cond text-[15px] font-extrabold uppercase tracking-[2px] text-soft">{existing.length ? "Or add a new athlete" : "New athlete"}</h2>
         <p className="mt-1 text-sm text-muted">About 3 minutes. Their ProLyt profile belongs to your family and goes with them to any program.</p>
       </div>
-      <RegisterForm shirt={shirt} coveredTeams={coveredTeams} plans={plans} sports={sports} policy={policy} program={brand.name} lateFeeCents={lateFeeCents} regFeeCents={regFeeCents} stripe={stripeConfigured && (me?.features.payments ?? true)} />
+      <RegisterForm shirt={shirt} coveredTeams={coveredTeams} plans={plans} sports={sports} policy={policy} program={brand.name} lateFeeCents={lateFeeCents} regFeeCents={regFeeCents} extraCents={extraCents} stripe={stripeConfigured && (me?.features.payments ?? true)} />
       <div className="text-center"><PoweredBy /></div>
     </main>
   );

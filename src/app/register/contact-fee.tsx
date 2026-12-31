@@ -25,6 +25,17 @@ export function GuardianContact({ values, required = false, idp = "g", label: te
   );
 }
 
+/** Shown when the program charges for extra sessions and a membership is chosen. Part of the fees and billing terms the family agrees to. */
+export function ExtraSessionsNote({ cents }: { cents: number }) {
+  const dollars = cents % 100 ? (cents / 100).toFixed(2) : String(cents / 100);
+  return (
+    <div className="rounded-lg border border-line p-3 text-sm text-soft">
+      <span className="font-semibold text-cream">Extra sessions:</span> sessions beyond your membership&apos;s weekly sessions are ${dollars} each, charged to your card on file. The first one in any 90 days is free.
+      Sessions don&apos;t roll over to the next month; mark your athlete out in the app before a session and you get a make-up that month. <Link href="/legal/fees" target="_blank" className="underline">Read the fees and billing terms</Link>.
+    </div>
+  );
+}
+
 /** Shown only when the program has a late fee and a paid package is chosen. */
 export function LateFeeBox({ cents, values, id = "late_fee" }: { cents: number; values: Record<string, string>; id?: string }) {
   const dollars = cents % 100 ? (cents / 100).toFixed(2) : String(cents / 100);

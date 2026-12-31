@@ -6,12 +6,12 @@ import { PolicyBlock, type Policy } from "./policy";
 import { ReadFirst } from "./agreements";
 import { ShirtField } from "./shirt-field";
 import { OptionalConsents } from "./optional-consents";
-import { GuardianContact, LateFeeBox } from "./contact-fee";
+import { ExtraSessionsNote, GuardianContact, LateFeeBox } from "./contact-fee";
 
 type Plan = { id: string; name: string; price_cents: number };
 const input = "min-h-12 w-full rounded-md border border-[#333] bg-[#111] px-3 text-cream";
 
-export function ConnectForm({ athletes, plans, policy = null, program = "the program", lateFeeCents = 0, regFeeCents = 0, shirt = false }: { shirt?: boolean; athletes: { id: string; first_name: string; last_name: string; programs: string | null }[]; plans: Plan[]; policy?: Policy | null; program?: string; lateFeeCents?: number; regFeeCents?: number }) {
+export function ConnectForm({ athletes, plans, policy = null, program = "the program", lateFeeCents = 0, regFeeCents = 0, extraCents = 0, shirt = false }: { extraCents?: number; shirt?: boolean; athletes: { id: string; first_name: string; last_name: string; programs: string | null }[]; plans: Plan[]; policy?: Policy | null; program?: string; lateFeeCents?: number; regFeeCents?: number }) {
   const [state, action, pending] = useActionState<RegisterState, FormData>(connectAthlete, {});
   const v = state.values ?? {};
   const [plan, setPlan] = useState(v.plan ?? "");
@@ -42,6 +42,7 @@ export function ConnectForm({ athletes, plans, policy = null, program = "the pro
         <input type="checkbox" name="media" defaultChecked={v.media === "on"} className="mt-0.5 size-5 flex-none accent-[var(--color-gold)]" />
         <span>Optional: coaches may photograph and film my athlete for training. <Link href="/legal/media" target="_blank" className="underline">Read the photo permission</Link>.</span>
       </label>
+      {extraCents > 0 && plan ? <ExtraSessionsNote cents={extraCents} /> : null}
       {lateFeeCents > 0 && plan ? <LateFeeBox cents={lateFeeCents} values={v} id="c-late-fee" /> : null}
       <details className="rounded-lg border border-line px-3 py-2 text-sm text-soft">
         <summary className="min-h-8 cursor-pointer font-semibold">Parent phone and address (optional)</summary>
