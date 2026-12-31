@@ -49,7 +49,8 @@ export default async function CoachToday({ searchParams }: { searchParams: Promi
   }
   const sessions = await asUser(me.id, (q) =>
     q<S>(`
-      select s.id, s.title, s.starts_at, s.location, s.coach_id = $1 mine,
+      select s.id, s.title, s.starts_at, s.location,
+        (s.coach_id = $1 or exists (select 1 from session_coach_claims c where c.session_id = s.id and c.coach_id = $1)) mine,
         (select count(*)::int from session_athletes sa where sa.session_id = s.id) booked,
         (select count(*)::int from attendance at where at.session_id = s.id) marked
       from sessions s
@@ -125,6 +126,8 @@ export default async function CoachToday({ searchParams }: { searchParams: Promi
       {me.perms.includes("sessions.post") || me.perms.includes("sessions.manage_all") ? <LinkButton href="/coach/new" kind="ghost">+ New session</LinkButton> : null}
       <nav aria-label="Coach tools" className="grid grid-cols-2 gap-2">
         {[
+          ["/coach/shifts", "Pick shifts"],
+          me.perms.includes("sessions.manage_all") ? ["/owner/shifts", "Coach shifts"] : null,
           me.features.messaging ? ["/messages/new", "Message"] : null,
           me.perms.includes("results.log") ? ["/coach/roster", "Roster board"] : null,
           programStaffOnly(me) ? null : ["/feed?tab=rankings", "Power rankings"],
