@@ -22,3 +22,19 @@ begin
 end $$;
 revoke execute on function add_coach_action_shot(uuid, bytea, text) from public, anon;
 grant execute on function add_coach_action_shot(uuid, bytea, text) to authenticated;
+
+-- The parent's 3 AI shots a month count AI shots only; coach photos never use them up.
+create or replace function start_ai_photo(p_athlete uuid) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare v_id uuid; v_used int;
+begin
+  if not is_guardian(p_athlete) then raise exception 'Only a parent or guardian can make an action shot'; end if;
+  if not exists (select 1 from athletes where id = p_athlete and ai_consent_at is not null) then raise exception 'Agree to the AI photo terms first'; end if;
+  if not exists (select 1 from athletes where id = p_athlete and photo_path is not null) then raise exception 'Add a photo first'; end if;
+  select count(*) into v_used from athlete_ai_photos where athlete_id = p_athlete and source = 'ai' and status <> 'failed' and created_at >= date_trunc('month', now());
+  if v_used >= 3 then raise exception 'That''s 3 action shots this month. More next month.'; end if;
+  if exists (select 1 from athlete_ai_photos where athlete_id = p_athlete and source = 'ai' and status = 'pending' and created_at > now() - interval '5 minutes') then raise exception 'One is already being made'; end if;
+  insert into athlete_ai_photos (athlete_id, created_by) values (p_athlete, auth.uid()) returning id into v_id;
+  return v_id;
+end $$;
+grant execute on function start_ai_photo(uuid) to authenticated;

@@ -36,7 +36,7 @@ export function DebriefEntry({ session, athletes }: { session: string; athletes:
     return { ...p, note: e?.note ?? p.note, dropped: e?.dropped ?? false,
       ratings: [...ratings].filter((x): x is [string, number] => x[1] !== null).map(([skill, rating]) => ({ skill, rating, heard: "" })) } as DebriefItem & { dropped: boolean };
   }), [heard, edits]);
-  const keep = items.filter((i) => !i.dropped && (i.ratings.length || i.note));
+  const keep = items.filter((i) => !i.dropped && (i.ratings.length || i.note || i.focus));
 
   const edit = (id: string, f: (e: Edit) => Edit) => { setMsg({}); setEdits((x) => ({ ...x, [id]: f(x[id] ?? { ratings: {} }) })); };
 

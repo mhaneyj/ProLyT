@@ -108,4 +108,16 @@ describe("coach slots", () => {
     const paid = await db.query<{ coach_id: string; amount_cents: number }>("select coach_id, amount_cents from coach_earnings where session_id = $1", [s]);
     expect(Object.fromEntries(paid.rows.map((r) => [r.coach_id, r.amount_cents]))).toEqual({ [LEM]: 10000, [JOSH]: 5000 });
   });
+  it("a pool coach's shift counts toward their monthly share", async () => {
+    await db.query("update org_members set pay_mode = 'pool' where org_id = $1 and user_id = $2 and role = 'coach'", [ORG, MARCO]);
+    const s = (await db.query<{ id: string }>(
+      "insert into sessions (org_id, kind, program, title, starts_at, ends_at) values ($1,'group','training','Pool night',now() + interval '30 hours',now() + interval '31 hours') returning id", [ORG])).rows[0].id;
+    await as(db, OWNER, () => db.query("select set_coach_slots($1::uuid[], 'defense', 1)", [[s]]));
+    await claim(MARCO, [await slot(s, "defense")]);
+    await db.query("update sessions set starts_at = now() - interval '1 hour', ends_at = now() where id = $1", [s]);
+    await db.query("insert into session_athletes (session_id, athlete_id) values ($1,$2)", [s, kid]);
+    await db.query("insert into attendance (session_id, athlete_id, status) values ($1,$2,'present')", [s, kid]);
+    const w = await db.query<{ w: string }>("select w from pool_weights($1, now() - interval '1 day', now() + interval '1 day') where coach = $2", [ORG, MARCO]);
+    expect(Number(w.rows[0].w)).toBeGreaterThanOrEqual(1);
+  });
 });

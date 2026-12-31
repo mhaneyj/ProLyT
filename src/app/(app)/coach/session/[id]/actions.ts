@@ -234,11 +234,13 @@ export async function saveDebrief(input: z.infer<typeof debriefSchema>): Promise
       if (!s) throw new Error("Unknown session");
       for (const i of items) {
         for (const r of i.ratings) { await q("select save_skill_rating($1, $2, $3, $4)", [session, i.athleteId, r.skill, r.rating]); ratings++; }
-        if (i.note && i.note.length >= 2) {
-          await q("insert into coach_notes (athlete_id, org_id, coach_id, session_id, body, focus) values ($1,$2,$3,$4,$5,$6)", [i.athleteId, s.org_id, me.id, session, i.note, i.focus || null]);
+        // A focus with no note still saves: the focus becomes the note's text so nothing the coach said is lost.
+        const body = i.note && i.note.length >= 2 ? i.note : i.focus ? `Next focus: ${i.focus}` : null;
+        if (body) {
+          await q("insert into coach_notes (athlete_id, org_id, coach_id, session_id, body, focus) values ($1,$2,$3,$4,$5,$6)", [i.athleteId, s.org_id, me.id, session, body, i.focus || null]);
           notes++;
         }
-        if (i.ratings.length || i.note) {
+        if (i.ratings.length || body) {
           const [a] = await q<{ first_name: string }>("select first_name from athletes where id = $1", [i.athleteId]);
           if (a) touched.push({ id: i.athleteId, first: a.first_name });
         }

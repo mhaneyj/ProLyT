@@ -182,3 +182,17 @@ grant execute on function set_coach_slots(uuid[], text, int) to authenticated;
 grant execute on function claim_coach_slots(uuid[]) to authenticated;
 grant execute on function drop_coach_slot(uuid, uuid) to authenticated;
 grant execute on function coach_slot_board(uuid, int) to authenticated;
+
+-- Monthly pool coaches: a session counts toward their share if they coached it or claimed a shift on it.
+create or replace function pool_weights(p_org uuid, p_start timestamptz, p_end timestamptz)
+returns table (coach uuid, w numeric, payroll boolean) language sql stable security definer set search_path = public as $$
+  select m.user_id,
+         m.pool_weight * (select count(distinct s.id) from sessions s
+                          where s.org_id = p_org and s.starts_at >= p_start and s.starts_at < p_end
+                            and (s.coach_id = m.user_id
+                                 or exists (select 1 from session_coach_claims c where c.session_id = s.id and c.coach_id = m.user_id))
+                            and exists (select 1 from attendance a where a.session_id = s.id and a.status = 'present')),
+         m.pay_type = 'employee'
+    from org_members m where m.org_id = p_org and m.role = 'coach' and m.pay_mode = 'pool';
+$$;
+revoke execute on function pool_weights(uuid, timestamptz, timestamptz) from public, anon, authenticated;

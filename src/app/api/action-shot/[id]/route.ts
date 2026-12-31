@@ -10,6 +10,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
   const { id } = await params;
   const me = await getMe();
   if (!me || !isId(id)) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (!me.features.action_shots) return NextResponse.json({ error: "Coach action shots are switched off for this program" }, { status: 403 });
   const type = (request.headers.get("content-type") ?? "").split(";")[0];
   if (!["image/jpeg", "image/png", "image/webp"].includes(type)) return NextResponse.json({ error: "Use a JPG or PNG photo" }, { status: 415 });
   const buf = Buffer.from(await request.arrayBuffer());

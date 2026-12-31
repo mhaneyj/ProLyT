@@ -45,4 +45,10 @@ describe("coach action shots", () => {
     await as(db, PARENT, () => db.query("select decide_ai_photo($1, true)", [id]));
     expect((await db.query<{ status: string }>("select status from athlete_ai_photos where id = $1", [id])).rows[0].status).toBe("approved");
   });
+  it("coach photos don't use up the parent's 3 AI shots a month", async () => {
+    for (let i = 0; i < 3; i++) await add(COACH, kid);
+    await db.query("update athletes set ai_consent_at = now(), photo_path = 'x.jpg' where id = $1", [kid]);
+    const r = await as(db, PARENT, () => db.query<{ id: string }>("select start_ai_photo($1) id", [kid]));
+    expect(r.rows[0].id).toBeTruthy();
+  });
 });
