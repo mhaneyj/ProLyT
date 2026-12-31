@@ -4,6 +4,7 @@ import { asUser } from "@/lib/db";
 import { money } from "@/lib/domain/format";
 import { stripeConfigured } from "@/lib/stripe";
 import { Card, Notice, Pill, Title } from "@/components/ui";
+import { HowTo } from "@/components/how-to";
 import { deletePlan, savePlan, setPlanActive, setPlanLimit } from "./actions";
 
 export const metadata = { title: "Training plans" };
@@ -63,6 +64,13 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
       <Title sub="What families see on their training page: each level, its price, and what's included.">Training plans</Title>
       {sp.ok ? <Notice tone="good">{sp.ok}</Notice> : null}
       {sp.error ? <Notice tone="bad">{sp.error}</Notice> : null}
+      <HowTo open={plans.length === 0} title="How training plans work (1 minute)" steps={[
+        <>Each plan is one level families can sign up for: a name, a monthly price, and how many sessions a week it covers.</>,
+        <>Optional limits: a grade range (so a 6th grader doesn&apos;t see a high school plan) and a seat limit for small groups.</>,
+        <>List what&apos;s included. Families read this on the training page, so write it the way you&apos;d say it to a parent.</>,
+        <>Mark one plan Featured to highlight it. A class plan (like Lem&apos;s Wednesday class) can be added on top of a main plan.</>,
+        <>Turn a plan off to stop new sign-ups. Families already on it keep it until you end it on their athlete.</>,
+      ]} tip="Prices change for new sign-ups only. Billing starts on the program's start date, and the one-time registration fee is charged at checkout." />
       {plans.length === 0 ? <Notice>No plans yet. Add your first one below. Families can still book free sessions until you do.</Notice> : null}
 
       {plans.map((p) => (

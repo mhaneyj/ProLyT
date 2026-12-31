@@ -62,6 +62,12 @@ export const GUIDE: Topic[] = [
   { id: "coach-waitlist", title: "Removing a kid from a session", roles: ["coach"], summary: "If you remove an athlete from a full session, the next family on the waitlist is offered the spot. A pack credit used for that session returns to the family.", steps: ["Open the session and remove the athlete.", "ProLyt offers the freed spot to the next family automatically."] },
 
   // ---------- Owners ----------
+  { id: "owner-shifts", title: "Set up coach shifts", roles: ["owner"], href: "/owner/shifts", linkLabel: "Open Coach shifts",
+    summary: "Add coach slots to the sessions that need coaches, by position. Coaches claim them; each coach on a session is paid for it.",
+    steps: ["Post the month's sessions first.", "On Coach shifts, check the sessions, pick a position and how many coaches it needs (2 by default).", "Repeat for each position and each 7v7 team.", "Coaches claim slots on Pick shifts. Watch the open count and fill gaps.", "Remove a coach any time. Coaches can drop up to 24 hours before."] },
+  { id: "coach-shifts", title: "Pick your shifts", roles: ["coach"], href: "/coach/shifts", linkLabel: "Open Pick shifts",
+    summary: "Claim the practices and camps you'll coach, by position. Claim one night or a whole month at once.",
+    steps: ["Open Pick shifts from Today.", "Tap Claim on a night, or Claim the month for your position.", "Drop a shift up to 24 hours before if plans change; after that, tell the program owner.", "You're credited your session pay once the first kid is checked in. It pays out Friday."] },
   { id: "owner-packs", title: "Create session packs", roles: ["owner"], href: "/owner/packs", linkLabel: "Open Session packs",
     summary: "Create prepaid bundles, like 10 sessions, with a price, an expiry and an optional per-session price cap.", steps: ["Open Settings, then Session packs.", "Enter a name, number of sessions, price and days it's good for.", "Optionally set Covers sessions up to to protect higher-priced sessions.", "Turn a pack off any time. Families who already bought keep their credits."] },
   { id: "owner-payouts", title: "Payments and coach payouts", roles: ["owner"], summary: "Families pay through Stripe. Contractor coaches are paid weekly from their earnings. Employee coaches go through your payroll.", steps: ["Connect Stripe from your billing settings.", "Invite coaches and mark them contractor or employee.", "Contractor coaches finish payout setup on their Get set up page."] },
