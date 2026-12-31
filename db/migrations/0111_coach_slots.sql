@@ -15,6 +15,9 @@ create table if not exists session_coach_slots (
 );
 create index if not exists session_coach_slots_org on session_coach_slots (org_id);
 
+-- Extra pay per session for coaching a 7v7 team (slots whose position starts with 7v7), on top of the session rate.
+alter table orgs add column if not exists slot_bonus_7v7_cents int not null default 0 check (slot_bonus_7v7_cents between 0 and 100000);
+
 create table if not exists session_coach_claims (
   slot_id uuid not null references session_coach_slots (id) on delete cascade,
   session_id uuid not null references sessions (id) on delete cascade,
@@ -162,6 +165,11 @@ begin
     else
       v_amount := coalesce(m.session_rate_cents, o.group_session_rate_cents);
       v_basis := case when m.session_rate_cents is null then 'group session flat rate' else 'group session, set rate' end;
+      if o.slot_bonus_7v7_cents > 0 and exists (select 1 from session_coach_claims c join session_coach_slots sl on sl.id = c.slot_id
+                                                where c.session_id = p_session and c.coach_id = v_coach and sl.pos like '7v7%') then
+        v_amount := v_amount + o.slot_bonus_7v7_cents;
+        v_basis := v_basis || ' + 7v7 bonus';
+      end if;
     end if;
     insert into coach_earnings (org_id, coach_id, session_id, amount_cents, basis, status)
     values (s.org_id, v_coach, p_session, v_amount, v_basis,

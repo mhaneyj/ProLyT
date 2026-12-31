@@ -93,4 +93,19 @@ describe("coach slots", () => {
     const paid = await db.query<{ coach_id: string }>("select coach_id from coach_earnings where session_id = $1 order by coach_id", [s]);
     expect(paid.rows.map((r) => r.coach_id)).toEqual([JOSH, MARCO].sort());
   });
+
+  it("Game-Fit Loomis pays $50 a session, and a 7v7 coach gets $50 more", async () => {
+    const o = (await db.query<{ rate: number; bonus: number }>("select group_session_rate_cents rate, slot_bonus_7v7_cents bonus from orgs where id = $1", [ORG])).rows[0];
+    expect(o).toEqual({ rate: 5000, bonus: 5000 });
+    const s = (await db.query<{ id: string }>(
+      "insert into sessions (org_id, kind, program, title, starts_at, ends_at) values ($1,'group','training','7v7 night',now() + interval '30 hours',now() + interval '31 hours') returning id", [ORG])).rows[0].id;
+    await as(db, OWNER, () => db.query("select set_coach_slots($1::uuid[], '7v7_12u', 1)", [[s]]));
+    await as(db, OWNER, () => db.query("select set_coach_slots($1::uuid[], 'speed', 1)", [[s]]));
+    await claim(LEM, [await slot(s, "7v7_12u")]); await claim(JOSH, [await slot(s, "speed")]);
+    await db.query("update sessions set starts_at = now(), ends_at = now() + interval '1 hour' where id = $1", [s]);
+    await db.query("insert into session_athletes (session_id, athlete_id) values ($1,$2)", [s, kid]);
+    await as(db, JOSH, () => db.query("select check_in($1,$2,'present')", [s, kid]));
+    const paid = await db.query<{ coach_id: string; amount_cents: number }>("select coach_id, amount_cents from coach_earnings where session_id = $1", [s]);
+    expect(Object.fromEntries(paid.rows.map((r) => [r.coach_id, r.amount_cents]))).toEqual({ [LEM]: 10000, [JOSH]: 5000 });
+  });
 });
