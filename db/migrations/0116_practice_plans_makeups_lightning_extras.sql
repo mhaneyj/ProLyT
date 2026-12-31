@@ -132,8 +132,21 @@ begin
 end $$;
 
 -- ───────────── 2. Mark out + make-up credits ─────────────
-alter table attendance add column if not exists marked_out_by uuid references auth.users (id);
-alter table attendance add column if not exists out_reason text check (out_reason is null or length(out_reason) <= 120);
+-- Marking out gives the spot back (so the waitlist can use it) and leaves a note the coaches see.
+create table if not exists session_outs (
+  session_id uuid not null references sessions (id) on delete cascade,
+  athlete_id uuid not null references athletes (id) on delete cascade,
+  org_id uuid not null references orgs (id) on delete cascade,
+  reason text check (reason is null or length(reason) <= 120),
+  marked_by uuid references auth.users (id),
+  created_at timestamptz not null default now(),
+  primary key (session_id, athlete_id)
+);
+alter table session_outs enable row level security;
+drop policy if exists session_outs_read on session_outs;
+create policy session_outs_read on session_outs for select using (is_family(athlete_id) or is_staff(org_id));
+grant select on session_outs to authenticated;
+revoke insert, update, delete on session_outs from authenticated, anon;
 
 create table if not exists makeup_credits (
   id uuid primary key default gen_random_uuid(),
@@ -159,36 +172,33 @@ create or replace function month_end_pt(p_at timestamptz) returns date language 
   select ((date_trunc('month', p_at at time zone 'America/Los_Angeles') + interval '1 month')::date - 1);
 $$;
 
--- Sessions a parent marked out of don't count toward the plan's weekly sessions.
+-- Called-off sessions don't count toward the plan's weekly sessions.
 create or replace function plan_sessions_booked(p_athlete uuid, p_org uuid, p_at timestamptz) returns int
 language sql stable security definer set search_path = public as $$
   select count(*)::int from session_athletes sa join sessions s on s.id = sa.session_id
   where sa.athlete_id = p_athlete and s.org_id = p_org and s.kind = 'group' and coalesce(s.price_cents, 0) = 0
-    and s.canceled_at is null
-    and week_start(s.starts_at) = week_start(p_at)
-    and not exists (select 1 from attendance at where at.session_id = s.id and at.athlete_id = p_athlete and at.marked_out_by is not null);
+    and s.canceled_at is null and week_start(s.starts_at) = week_start(p_at);
 $$;
 
--- A parent marks their athlete out before the session starts. Returns true when a make-up credit was given
--- (the athlete is on a plan with weekly sessions). Marking out again, or after the start, is refused.
+-- A parent marks their athlete out before the session starts: the booking is released and a note is left for the
+-- coaches. Returns true when a make-up credit was given (the athlete is on a plan with weekly sessions).
 create or replace function mark_out(p_session uuid, p_athlete uuid, p_reason text)
 returns boolean language plpgsql security definer set search_path = public as $$
 declare s sessions%rowtype; pl record;
 begin
   if not is_guardian(p_athlete) then raise exception 'Only a parent or guardian can mark an athlete out'; end if;
-  select * into s from sessions where id = p_session;
+  select * into s from sessions where id = p_session for update;
   if not found then raise exception 'Unknown session'; end if;
   if s.starts_at <= now() then raise exception 'This session has already started. Tell your coach directly.'; end if;
   if s.canceled_at is not null then raise exception 'This session was called off'; end if;
-  if not exists (select 1 from session_athletes where session_id = p_session and athlete_id = p_athlete) then
-    raise exception 'Your athlete isn''t booked in this session';
-  end if;
-  insert into attendance (session_id, athlete_id, status, checked_in_by, marked_out_by, out_reason)
-  values (p_session, p_athlete, 'excused', auth.uid(), auth.uid(), nullif(left(trim(coalesce(p_reason, '')), 120), ''))
-  on conflict (session_id, athlete_id) do update set status = 'excused', marked_out_by = auth.uid(),
-    out_reason = excluded.out_reason, checked_in_by = auth.uid(), checked_in_at = now();
+  if coalesce(s.price_cents, 0) > 0 then raise exception 'To cancel a paid session, contact your coach'; end if;
+  delete from session_athletes where session_id = p_session and athlete_id = p_athlete;
+  if not found then raise exception 'Your athlete isn''t booked in this session'; end if;
+  insert into session_outs (session_id, athlete_id, org_id, reason, marked_by)
+  values (p_session, p_athlete, s.org_id, nullif(left(trim(coalesce(p_reason, '')), 120), ''), auth.uid())
+  on conflict (session_id, athlete_id) do update set reason = excluded.reason, marked_by = excluded.marked_by, created_at = now();
   select * into pl from athlete_plan(p_athlete, s.org_id);
-  if s.kind = 'group' and coalesce(s.price_cents, 0) = 0 and pl.per_week is not null then
+  if s.kind = 'group' and pl.per_week is not null then
     insert into makeup_credits (org_id, athlete_id, source_session, reason, expires_on)
     values (s.org_id, p_athlete, p_session, 'marked_out', month_end_pt(s.starts_at))
     on conflict (athlete_id, source_session) do nothing;
@@ -197,20 +207,25 @@ begin
   return false;
 end $$;
 
--- Changed their mind: back in, before the start. The unused credit goes away.
+-- Changed their mind before the start: back in, if the spot is still open. The unused credit goes away.
 create or replace function undo_mark_out(p_session uuid, p_athlete uuid)
 returns void language plpgsql security definer set search_path = public as $$
-declare v_start timestamptz;
+declare s sessions%rowtype; n int; held int;
 begin
   if not is_guardian(p_athlete) then raise exception 'Only a parent or guardian can do that'; end if;
-  select starts_at into v_start from sessions where id = p_session;
-  if v_start is null then raise exception 'Unknown session'; end if;
-  if v_start <= now() then raise exception 'This session has already started'; end if;
+  select * into s from sessions where id = p_session for update;
+  if not found then raise exception 'Unknown session'; end if;
+  if s.starts_at <= now() then raise exception 'This session has already started'; end if;
+  if not exists (select 1 from session_outs where session_id = p_session and athlete_id = p_athlete) then return; end if;
   if exists (select 1 from makeup_credits where source_session = p_session and athlete_id = p_athlete and used_at is not null) then
     raise exception 'The make-up for this session was already used';
   end if;
+  select count(*) into n from session_athletes where session_id = p_session;
+  select count(*) into held from session_waitlist where session_id = p_session and status = 'offered' and offer_expires_at > now();
+  if s.capacity is not null and n + held >= s.capacity then raise exception 'That spot was taken. Book another session this week.'; end if;
+  insert into session_athletes (session_id, athlete_id) values (p_session, p_athlete) on conflict do nothing;
+  delete from session_outs where session_id = p_session and athlete_id = p_athlete;
   delete from makeup_credits where source_session = p_session and athlete_id = p_athlete and used_at is null;
-  delete from attendance where session_id = p_session and athlete_id = p_athlete and marked_out_by is not null;
 end $$;
 
 -- ───────────── 3. Lightning hold ─────────────
@@ -234,6 +249,10 @@ begin
     update sessions set hold_state = 'resumed', hold_at = now() where id = p_session;
   elsif p_action = 'call' then
     update sessions set hold_state = 'called', hold_at = now(), canceled_at = now() where id = p_session;
+    -- A called-off session is never an extra session.
+    update makeup_credits m set used_session = null, used_at = null
+      where m.used_session = p_session and exists (select 1 from extra_session_charges e where e.session_id = p_session and e.athlete_id = m.athlete_id and e.status = 'makeup');
+    delete from extra_session_charges where session_id = p_session and status in ('free', 'makeup', 'pending');
     insert into makeup_credits (org_id, athlete_id, source_session, reason, expires_on)
     select s.org_id, sa.athlete_id, p_session, 'lightning', greatest(month_end_pt(s.starts_at), (now() at time zone 'America/Los_Angeles')::date + 14)
     from session_athletes sa
@@ -290,6 +309,7 @@ begin
   if tg_op = 'UPDATE' and old.status = 'present' then return new; end if;
   -- Showed up after all: an unused mark-out credit for this session goes away.
   delete from makeup_credits where source_session = new.session_id and athlete_id = new.athlete_id and used_at is null and reason = 'marked_out';
+  delete from session_outs where session_id = new.session_id and athlete_id = new.athlete_id;
   select * into s from sessions where id = new.session_id;
   if s.kind <> 'group' or coalesce(s.price_cents, 0) > 0 or s.canceled_at is not null then return new; end if;
   select * into pl from athlete_plan(new.athlete_id, s.org_id);
@@ -386,8 +406,8 @@ returns jsonb language sql stable security definer set search_path = public as $
                        from coach_notes n left join profiles p on p.id = n.coach_id
                        where n.athlete_id = p_athlete and n.org_id = p_org and week_start(n.created_at) = p_week), '[]'),
     'results', coalesce((select jsonb_agg(jsonb_build_object('metric', r.metric, 'value', r.value,
-                   'prior_min', (select min(x.value) from results x where x.athlete_id = p_athlete and x.metric = r.metric and x.recorded_at < r.recorded_at),
-                   'prior_max', (select max(x.value) from results x where x.athlete_id = p_athlete and x.metric = r.metric and x.recorded_at < r.recorded_at))
+                   'prior_min', (select min(x.value) from results x where x.athlete_id = p_athlete and x.metric = r.metric and x.org_id is not null and x.recorded_at < r.recorded_at),
+                   'prior_max', (select max(x.value) from results x where x.athlete_id = p_athlete and x.metric = r.metric and x.org_id is not null and x.recorded_at < r.recorded_at))
                    order by r.recorded_at)
                  from results r where r.athlete_id = p_athlete and r.org_id = p_org and week_start(r.recorded_at) = p_week), '[]'),
     'next', coalesce((select jsonb_agg(jsonb_build_object('title', s.title, 'starts_at', s.starts_at) order by s.starts_at)

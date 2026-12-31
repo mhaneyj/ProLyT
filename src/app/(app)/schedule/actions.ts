@@ -36,6 +36,8 @@ export async function markOut(form: FormData) {
   const reason = String(form.get("reason") ?? "").trim().slice(0, 120);
   try { await asUser(me.id, (q) => q("select mark_out($1, $2, $3)", [session, athlete, reason || null])); }
   catch (e) { redirect(`/schedule?error=${encodeURIComponent(dbMessage(e))}`); }
+  // The released spot goes to the next family on the waitlist.
+  await offerNext(session).catch((e) => console.error("[waitlist] offer failed:", e));
   revalidatePath("/schedule"); revalidatePath("/family");
 }
 

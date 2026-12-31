@@ -88,12 +88,14 @@ describe("mark out, make-ups and extra sessions", () => {
     const c = await db.query<{ reason: string; expires_on: string; used_at: string | null }>("select reason, expires_on::text, used_at from makeup_credits where source_session = $1", [mon]);
     expect(c.rows[0].reason).toBe("marked_out");
     expect(c.rows[0].used_at).toBeNull();
-    const a = await db.query<{ status: string }>("select status from attendance where session_id = $1 and athlete_id = $2", [mon, kid]);
-    expect(a.rows[0].status).toBe("excused");
+    // The spot is released and the coaches see the note.
+    expect((await db.query("select 1 from session_athletes where session_id = $1 and athlete_id = $2", [mon, kid])).rows.length).toBe(0);
+    expect((await as(db, COACH, () => db.query<{ reason: string }>("select reason from session_outs where session_id = $1", [mon]))).rows[0].reason).toBe("Sick");
   });
   it("undo before the start takes the credit back", async () => {
     await as(db, PARENT, () => db.query("select undo_mark_out($1,$2)", [mon, kid]));
     expect((await db.query("select 1 from makeup_credits where source_session = $1", [mon])).rows.length).toBe(0);
+    expect((await db.query("select 1 from session_athletes where session_id = $1 and athlete_id = $2", [mon, kid])).rows.length).toBe(1);
     await as(db, PARENT, () => db.query("select mark_out($1,$2,null)", [mon, kid])); // and back out again
   });
   it("past the plan's 2 a week: the make-up covers the first extra, then one free, then $50 pending", async () => {
@@ -124,9 +126,16 @@ describe("mark out, make-ups and extra sessions", () => {
     expect((await db.query<{ status: string }>("select status from extra_session_charges where id = $1", [id])).rows[0].status).toBe("waived");
     await expect(as(db, OWNER, () => db.query("select record_extra_charge($1,'charged','pi_x',null,$2)", [id, OWNER]))).rejects.toThrow(); // service only
   });
+  it("a marked-out spot can't be taken back once someone else filled it", async () => {
+    const full = await mk(6, "Full Sun"); await db.query("update sessions set capacity = 1 where id = $1", [full]); await book(full);
+    await as(db, PARENT, () => db.query("select mark_out($1,$2,null)", [full, kid]));
+    const other = (await db.query<{ id: string }>("insert into athletes (first_name, last_name, birth_date) values ('Ty','Other','2014-02-02') returning id")).rows[0].id;
+    await db.query("insert into session_athletes (session_id, athlete_id) values ($1,$2)", [full, other]);
+    await expect(as(db, PARENT, () => db.query("select undo_mark_out($1,$2)", [full, kid]))).rejects.toThrow(/spot was taken/);
+  });
   it("marked-out sessions don't count toward the weekly limit", async () => {
     const n = await db.query<{ n: number }>("select plan_sessions_booked($1,$2,$3::timestamptz) n", [kid, ORG, (await db.query<{ s: string }>("select starts_at::text s from sessions where id = $1", [mon])).rows[0].s]);
-    expect(n.rows[0].n).toBe(5); // Mon marked out: Tue, Wed, Thu, Fri, Sat
+    expect(n.rows[0].n).toBe(5); // Mon marked out (released): Tue, Wed, Thu, Fri, Sat
   });
   it("can't mark out after the start", async () => {
     const now = (await db.query<{ id: string }>("insert into sessions (org_id, kind, program, title, starts_at, ends_at) values ($1,'group','training','Now', now() - interval '5 minutes', now() + interval '1 hour') returning id", [ORG])).rows[0].id;
@@ -147,7 +156,9 @@ describe("lightning hold", () => {
     await as(db, COACH, () => db.query("select lightning_hold($1,'hold')", [now]));
     await as(db, COACH, () => db.query("select lightning_hold($1,'resume')", [now]));
     await as(db, COACH, () => db.query("select lightning_hold($1,'hold')", [now]));
+    await db.query("insert into extra_session_charges (org_id, athlete_id, session_id, amount_cents, status) values ($1,$2,$3,5000,'pending')", [ORG, kid, now]);
     const n = await as(db, COACH, () => db.query<{ n: number }>("select lightning_hold($1,'call') n", [now]));
+    expect((await db.query("select 1 from extra_session_charges where session_id = $1", [now])).rows.length).toBe(0);
     expect(n.rows[0].n).toBe(1);
     const s = await db.query<{ hold_state: string; canceled_at: string | null }>("select hold_state, canceled_at from sessions where id = $1", [now]);
     expect(s.rows[0].hold_state).toBe("called");

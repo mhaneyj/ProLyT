@@ -12,15 +12,15 @@ const dollars = (c: number) => `$${(c / 100).toFixed(c % 100 ? 2 : 0)}`;
  * Free and make-up ones are a friendly heads-up; a pending one says what it costs before anyone charges it.
  */
 export async function notifyExtras(sessionId: string) {
-  const rows = await asService((q) => q<{ id: string; athlete_id: string; status: string; amount_cents: number; first: string; plan: string | null; per_week: number | null }>(`
+  const rows = await asService((q) => q<{ id: string; athlete_id: string; status: string; amount_cents: number; first: string; plan: string | null; per_week: number | null; price: number | null }>(`
     update extra_session_charges e set notified_at = now()
-    from athletes a, lateral (select * from athlete_plan(e.athlete_id, e.org_id)) pl
-    where e.session_id = $1 and e.notified_at is null and a.id = e.athlete_id and e.status in ('free', 'makeup', 'pending')
-    returning e.id, e.athlete_id, e.status, e.amount_cents, a.first_name first, pl.plan, pl.per_week`, [sessionId]));
+    from athletes a, orgs o, lateral (select * from athlete_plan(e.athlete_id, e.org_id)) pl
+    where e.session_id = $1 and e.notified_at is null and a.id = e.athlete_id and o.id = e.org_id and e.status in ('free', 'makeup', 'pending')
+    returning e.id, e.athlete_id, e.status, e.amount_cents, a.first_name first, pl.plan, pl.per_week, o.extra_price_cents price`, [sessionId]));
   for (const r of rows) {
-    const covers = r.per_week ? `Your ${r.plan ?? ""} plan covers ${r.per_week} a week.`.replace("  ", " ") : "";
+    const covers = r.per_week ? `Your ${r.plan ? `${r.plan} ` : ""}plan covers ${r.per_week} a week.` : "";
     const body = r.status === "makeup" ? `${r.first} trained an extra session this week. It used a make-up credit, so there's nothing to pay.`
-      : r.status === "free" ? `${r.first} trained an extra session this week. ${covers} This one's on us. After this, extra sessions are charged to your card on file.`
+      : r.status === "free" ? `${r.first} trained an extra session this week. ${covers} This one's on us.${r.price ? ` After this, extra sessions are ${dollars(r.price)}, charged to your card on file.` : ""}`
       : `${r.first} trained an extra session this week. ${covers} Extra sessions are ${dollars(r.amount_cents)}, charged to your card on file. Want more sessions every week? Ask about a bigger plan.`;
     await pushTo(await familyOf(r.athlete_id), { title: "Extra session", body, url: "/family", tag: `extra-${r.id}` });
   }
@@ -63,7 +63,7 @@ export async function chargeExtra(chargeId: string, byUser: string): Promise<Cha
       amount: totalCents, currency: "usd", customer, payment_method: pm, off_session: true, confirm: true,
       description: `${c.program} · extra session · ${c.first} · ${c.title}`,
       metadata: { extra_charge_id: c.id, org_id: c.org_id, athlete_id: c.athlete_id },
-      ...(pc.direct ? { application_fee_amount: feeCents } : {}),
+      application_fee_amount: feeCents,
     }, { ...opts, idempotencyKey: `extra-${c.id}-${Math.floor(Date.now() / 60000)}` });
     if (pi.status !== "succeeded") return fail(`The card needs the family's approval (${pi.status}). Ask them to update their card.`, pi.id);
     await asService((q) => q("select record_extra_charge($1, 'charged', $2, null, $3)", [c.id, pi.id, byUser]));

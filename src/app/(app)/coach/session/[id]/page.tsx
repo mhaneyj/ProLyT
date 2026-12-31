@@ -15,7 +15,7 @@ import { DebriefEntry } from "./debrief-entry";
 
 export const metadata = { title: "Session" };
 
-type R = { id: string; first_name: string; last_name: string; position: string | null; birth_date: string; status: string | null; allergies: string | null; conditions: string | null; is_new: boolean; focus: string | null; out: boolean; out_reason: string | null };
+type R = { id: string; first_name: string; last_name: string; position: string | null; birth_date: string; status: string | null; allergies: string | null; conditions: string | null; is_new: boolean; focus: string | null };
 type PB = { minutes: number; title: string; grp: string; drills: string[]; focus: string | null; with_prev: boolean };
 
 export default async function SessionPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; mode?: string }> }) {
@@ -33,8 +33,7 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
         not exists (select 1 from attendance p join sessions ps on ps.id = p.session_id
                     where p.athlete_id = a.id and p.status = 'present' and p.session_id <> sa.session_id
                       and ps.starts_at < (select starts_at from sessions where id = sa.session_id)) is_new,
-        (select n.focus from coach_notes n where n.athlete_id = a.id and n.focus is not null order by n.created_at desc limit 1) focus,
-        at.marked_out_by is not null "out", at.out_reason
+        (select n.focus from coach_notes n where n.athlete_id = a.id and n.focus is not null order by n.created_at desc limit 1) focus
       from session_athletes sa join athletes a on a.id = sa.athlete_id
       left join attendance at on at.session_id = sa.session_id and at.athlete_id = a.id
       left join medical_notes mn on mn.athlete_id = a.id
@@ -51,10 +50,12 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
       "select id, name, focus, published_at is not null published from practice_plans where session_id = $1", [id]);
     const blocks = plan ? await q<PB>("select minutes, title, grp, drills, focus, with_prev from practice_blocks where plan_id = $1 order by ord", [plan.id]) : [];
     const myPos = (await q<{ pos: string }>("select sl.pos from session_coach_claims c join session_coach_slots sl on sl.id = c.slot_id where c.session_id = $1 and c.coach_id = $2", [id, me.id])).map((r) => r.pos);
-    return { s, roster, results, others, plan, blocks, myPos };
+    const outs = await q<{ first_name: string; reason: string | null }>(
+      "select a.first_name, o.reason from session_outs o join athletes a on a.id = o.athlete_id where o.session_id = $1 order by a.first_name", [id]);
+    return { s, roster, results, others, plan, blocks, myPos, outs };
   });
   if (!data) notFound();
-  const { s, roster, results, others, plan, blocks, myPos } = data;
+  const { s, roster, results, others, plan, blocks, myPos, outs } = data;
   const here = roster.filter((r) => r.status === "present").length;
   const unmarked = roster.filter((r) => !r.status).length;
   const [o] = await asUser(me.id, (q) => q<{ sports: string[] }>("select sports from orgs where id = $1", [me.orgId]));
@@ -108,16 +109,15 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
         </> : null}
       </div>
 
-      {roster.length ? (() => {
-        const outs = roster.filter((r) => r.out), coming = roster.filter((r) => !r.out);
-        const fresh = coming.filter((r) => r.is_new), flagged = coming.filter((r) => medical(r)), focused = coming.filter((r) => r.focus);
+      {roster.length || outs.length ? (() => {
+        const fresh = roster.filter((r) => r.is_new), flagged = roster.filter((r) => medical(r)), focused = roster.filter((r) => r.focus);
         return (
           <Card className="flex flex-col gap-1.5">
             <SectionLabel>Before practice</SectionLabel>
-            <p className="text-sm"><span className="font-semibold">{coming.length} expected.</span>{" "}
+            <p className="text-sm"><span className="font-semibold">{roster.length} expected.</span>{" "}
               {fresh.length ? <>{fresh.length} new: {fresh.map((r) => r.first_name).join(", ")}. Say hi first.</> : "No first-timers."}{" "}
               {flagged.length ? <span className="text-warn">{flagged.length} with a medical note.</span> : null}</p>
-            {outs.length ? <p className="text-[13px] text-soft"><span className="font-semibold text-cream">Out (parent told us):</span> {outs.map((r) => `${r.first_name}${r.out_reason ? ` (${r.out_reason})` : ""}`).join(", ")}</p> : null}
+            {outs.length ? <p className="text-[13px] text-soft"><span className="font-semibold text-cream">Out (parent told us):</span> {outs.map((r) => `${r.first_name}${r.reason ? ` (${r.reason})` : ""}`).join(", ")}</p> : null}
             {focused.length ? <ul className="flex flex-col gap-0.5 text-[13px] text-soft">
               {focused.slice(0, 8).map((r) => <li key={r.id}><span className="font-semibold text-cream">{r.first_name}:</span> {r.focus}</li>)}
               {focused.length > 8 ? <li className="text-muted">+{focused.length - 8} more on the roster below</li> : null}
@@ -205,7 +205,7 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
                   <span className="flex items-center gap-2 font-semibold">{r.first_name} {r.last_name}
                     {r.is_new ? <span className="rounded-full bg-gold px-2 py-0.5 text-[11px] font-bold text-on-gold">New</span> : null}
                     {med ? <span className="rounded-full bg-warn px-2 py-0.5 text-[11px] font-bold text-ink">Medical</span> : null}</span>
-                  <span className="text-xs text-muted">{[r.position, `Age ${ageOn(r.birth_date)}`, r.status === "absent" ? "Absent" : r.status === "excused" ? (r.out ? `Out${r.out_reason ? `: ${r.out_reason}` : ""} (parent)` : "Excused") : null].filter(Boolean).join(" · ")}</span>
+                  <span className="text-xs text-muted">{[r.position, `Age ${ageOn(r.birth_date)}`, r.status === "absent" ? "Absent" : r.status === "excused" ? "Excused" : null].filter(Boolean).join(" · ")}</span>
                   {med ? <span className="text-xs text-warn">{med}</span> : null}
                   {r.focus ? <span className="text-xs text-soft">Focus: {r.focus}</span> : null}
                 </span>

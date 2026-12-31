@@ -31,8 +31,8 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
         (select name from plans where id = s.plan_id) plan_name,
         coalesce((select array_agg(m.athlete_id::text) from memberships m join guardians g on g.athlete_id = m.athlete_id and g.user_id = $1
                   where m.plan_id = s.plan_id and m.status = 'active'), '{}') covered,
-        coalesce((select array_agg(at.athlete_id::text) from attendance at join guardians g on g.athlete_id = at.athlete_id and g.user_id = $1
-                  where at.session_id = s.id and at.marked_out_by is not null), '{}') outs,
+        coalesce((select array_agg(o.athlete_id::text) from session_outs o join guardians g on g.athlete_id = o.athlete_id and g.user_id = $1
+                  where o.session_id = s.id), '{}') outs,
         s.canceled_at is not null canceled, s.hold_state hold
       from sessions s left join profiles p on p.id = s.coach_id
       where s.starts_at > now() - interval '2 hours' and s.starts_at < now() + interval '21 days'
@@ -61,7 +61,7 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
 
   const byDay = new Map<string, S[]>();
   const mine = view === "mine";
-  for (const s of sessions.filter((x) => !mine || x.booked.length)) {
+  for (const s of sessions.filter((x) => !mine || x.booked.length || x.outs.length)) {
     const day = new Date(s.starts_at).toLocaleDateString("en-US", { timeZone: TZ, weekday: "long", month: "short", day: "numeric" });
     byDay.set(day, [...(byDay.get(day) ?? []), s]);
   }
@@ -166,14 +166,14 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
                     {myKids.map((k) => {
                       const booked = s.booked.includes(k.id);
                       // Booked in a group session: "Can't make it" keeps the head count right and earns a make-up this month.
-                      if (booked && me.features.mark_out && s.kind === "group" && !paid) {
-                        if (s.outs.includes(k.id)) return (
+                      if (s.outs.includes(k.id)) return (
                           <form key={k.id} action={undoMarkOut} className="flex items-center justify-between gap-3">
                             <input type="hidden" name="session" value={s.id} /><input type="hidden" name="athlete" value={k.id} />
                             <span className="text-sm text-soft"><Pill>{k.first_name} is out</Pill><span className="mt-1 block text-[12px] text-gold">Make-up credit added</span></span>
                             <button aria-label={`${k.first_name} can make it after all`} className="min-h-11 px-2 text-xs font-semibold text-soft hover:text-cream">Can make it now</button>
                           </form>
-                        );
+                      );
+                      if (booked && me.features.mark_out && s.kind === "group" && !paid) {
                         return (
                           <div key={k.id} className="flex flex-col gap-2">
                             <div className="flex items-center justify-between gap-3">
