@@ -36,8 +36,8 @@ export type ChargeResult = { ok: true } | { ok: false; error: string };
  * Only for programs paid directly (the program is the seller). The owner taps Charge; nothing runs on its own.
  */
 export async function chargeExtra(chargeId: string, byUser: string): Promise<ChargeResult> {
-  const [c] = await asService((q) => q<{ id: string; org_id: string; athlete_id: string; amount_cents: number; status: string; first: string; title: string; program: string; sub: string | null; paid_by: "program" | "family"; intent: string | null }>(`
-    select e.id, e.org_id, e.athlete_id, e.amount_cents, e.status, e.stripe_payment_intent intent, a.first_name first, s.title, o.name program, o.fee_paid_by paid_by,
+  const [c] = await asService((q) => q<{ id: string; org_id: string; athlete_id: string; amount_cents: number; status: string; first: string; title: string; program: string; sub: string | null; paid_by: "program" | "family"; intent: string | null; canceled: boolean }>(`
+    select e.id, e.org_id, e.athlete_id, e.amount_cents, e.status, e.stripe_payment_intent intent, s.canceled_at is not null canceled, a.first_name first, s.title, o.name program, o.fee_paid_by paid_by,
       (select m.stripe_subscription_id from memberships m join plans p on p.id = m.plan_id
         where m.athlete_id = e.athlete_id and p.org_id = e.org_id and m.status in ('active', 'past_due') and m.stripe_subscription_id is not null
         order by p.class_only, m.created_at desc limit 1) sub
@@ -45,6 +45,7 @@ export async function chargeExtra(chargeId: string, byUser: string): Promise<Cha
     where e.id = $1`, [chargeId]));
   if (!c) return { ok: false, error: "Unknown charge" };
   if (c.status !== "pending" && c.status !== "failed") return { ok: false, error: "This one is already settled" };
+  if (c.canceled) return { ok: false, error: "That session was called off, so there's nothing to charge." };
   if (!stripeConfigured) return { ok: false, error: "Payments aren't connected yet, so nothing was charged. Collect it in person or waive it." };
   const pc = await programCharge(c.org_id);
   if (!pc.direct || !pc.ready) return { ok: false, error: "Card charges need the program's own Stripe account to be set up. Collect it in person or waive it." };

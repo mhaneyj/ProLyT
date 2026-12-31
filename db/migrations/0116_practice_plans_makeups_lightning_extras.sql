@@ -254,7 +254,7 @@ begin
     -- A called-off session is never an extra session.
     update makeup_credits m set used_session = null, used_at = null
       where m.used_session = p_session and exists (select 1 from extra_session_charges e where e.session_id = p_session and e.athlete_id = m.athlete_id and e.status = 'makeup');
-    delete from extra_session_charges where session_id = p_session and status in ('free', 'makeup', 'pending');
+    delete from extra_session_charges where session_id = p_session and status in ('free', 'makeup', 'pending', 'failed');
     insert into makeup_credits (org_id, athlete_id, source_session, reason, expires_on)
     select s.org_id, sa.athlete_id, p_session, 'lightning', greatest(month_end_pt(s.starts_at), (now() at time zone 'America/Los_Angeles')::date + 14)
     from session_athletes sa
@@ -417,10 +417,10 @@ returns jsonb language sql stable security definer set search_path = public as $
                        from coach_notes n left join profiles p on p.id = n.coach_id
                        where n.athlete_id = p_athlete and n.org_id = p_org and week_start(n.created_at) = p_week), '[]'),
     'results', coalesce((select jsonb_agg(jsonb_build_object('metric', r.metric, 'value', r.value,
-                   'prior_min', (select min(x.value) from results x where x.athlete_id = p_athlete and x.metric = r.metric and x.org_id is not null and x.recorded_at < r.recorded_at),
-                   'prior_max', (select max(x.value) from results x where x.athlete_id = p_athlete and x.metric = r.metric and x.org_id is not null and x.recorded_at < r.recorded_at))
+                   'prior_min', (select min(x.value) from results x where x.athlete_id = p_athlete and x.metric = r.metric and x.org_id is not null and x.voided_at is null and x.recorded_at < r.recorded_at),
+                   'prior_max', (select max(x.value) from results x where x.athlete_id = p_athlete and x.metric = r.metric and x.org_id is not null and x.voided_at is null and x.recorded_at < r.recorded_at))
                    order by r.recorded_at)
-                 from results r where r.athlete_id = p_athlete and r.org_id = p_org and week_start(r.recorded_at) = p_week), '[]'),
+                 from results r where r.athlete_id = p_athlete and r.org_id = p_org and r.voided_at is null and week_start(r.recorded_at) = p_week), '[]'),
     'next', coalesce((select jsonb_agg(jsonb_build_object('title', s.title, 'starts_at', s.starts_at) order by s.starts_at)
                       from session_athletes sa join sessions s on s.id = sa.session_id
                       where sa.athlete_id = p_athlete and s.org_id = p_org and s.canceled_at is null
