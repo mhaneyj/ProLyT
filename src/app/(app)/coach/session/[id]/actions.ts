@@ -6,6 +6,7 @@ import { offerNext } from "@/lib/waitlist";
 import { notifyPacks } from "@/lib/pack-notices";
 import { requireRole } from "@/lib/auth";
 import { asUser, dbMessage } from "@/lib/db";
+import { notifyExtras } from "@/lib/extras";
 import { BOUNDS, METRICS } from "@/lib/domain/metrics";
 import { isSkill } from "@/lib/domain/skills";
 
@@ -18,6 +19,7 @@ export async function checkIn(form: FormData) {
   const status = String(form.get("status"));
   if (!["present", "absent", "excused"].includes(status)) return;
   await asUser(me.id, (q) => q("select check_in($1, $2, $3::attendance_status)", [session, athlete, status]));
+  if (me.features.extra_charges) after(() => notifyExtras(session).catch(() => null));
   revalidatePath(`/coach/session/${session}`);
 }
 
@@ -123,6 +125,7 @@ export async function toggleHere(form: FormData) {
   const session = String(form.get("session")), athlete = String(form.get("athlete"));
   const next = form.get("here") === "1" ? "absent" : "present";
   await asUser(me.id, (q) => q("select check_in($1, $2, $3::attendance_status)", [session, athlete, next]));
+  if (me.features.extra_charges) after(() => notifyExtras(session).catch(() => null));
   revalidatePath(`/coach/session/${session}`);
 }
 
@@ -135,6 +138,7 @@ export async function allHere(form: FormData) {
       where sa.session_id = $1 and not exists (select 1 from attendance a where a.session_id = $1 and a.athlete_id = sa.athlete_id)`, [session]);
     for (const r of rows) await q("select check_in($1, $2, 'present')", [session, r.athlete_id]);
   });
+  if (me.features.extra_charges) after(() => notifyExtras(session).catch(() => null));
   revalidatePath(`/coach/session/${session}`);
 }
 
@@ -256,4 +260,34 @@ export async function saveDebrief(input: z.infer<typeof debriefSchema>): Promise
   revalidatePath(`/coach/session/${session}`);
   const parts = [ratings ? `${ratings} rating${ratings > 1 ? "s" : ""}` : null, notes ? `${notes} note${notes > 1 ? "s" : ""}` : null].filter(Boolean);
   return { ok: parts.length ? `Saved ${parts.join(" and ")} for ${touched.length} ${touched.length === 1 ? "athlete" : "athletes"}. Families can see them now.` : "Nothing to save yet" };
+}
+
+/** Lightning hold: pause, back on, or call it off. Every family on the session hears about it right away. */
+export async function lightningHold(form: FormData) {
+  const me = await requireRole("coach", "owner");
+  if (!me.features.lightning) return;
+  const session = String(form.get("session")), action = String(form.get("action"));
+  if (!/^[0-9a-f-]{36}$/.test(session) || !["hold", "resume", "call"].includes(action)) return;
+  // A stale screen (already called off, or the hold already lifted) just refreshes instead of erroring.
+  try { await asUser(me.id, (q) => q("select lightning_hold($1, $2)", [session, action])); }
+  catch { revalidatePath(`/coach/session/${session}`); return; }
+  after(async () => {
+    const { pushTo } = await import("@/lib/push");
+    const { asService } = await import("@/lib/db");
+    const rows = await asService((q) => q<{ uid: string; title: string }>(`
+      select distinct u.uid, s.title from sessions s
+      cross join lateral (
+        select g.user_id uid from session_athletes sa join guardians g on g.athlete_id = sa.athlete_id where sa.session_id = s.id
+        union select a.user_id from session_athletes sa join athletes a on a.id = sa.athlete_id where sa.session_id = s.id and a.user_id is not null
+        union select c.coach_id from session_coach_claims c where c.session_id = s.id
+        union select s.coach_id where s.coach_id is not null) u
+      where s.id = $1 and u.uid is not null and u.uid <> $2`, [session, me.id]));
+    if (!rows.length) return;
+    const t = rows[0].title;
+    const m = action === "hold" ? { title: "⚡ Lightning hold", body: `${t} is paused for lightning. Everyone is off the field and safe. We'll update you when it's back on or called off.` }
+      : action === "resume" ? { title: "Practice is back on", body: `${t} has restarted after the lightning hold.` }
+      : { title: "Practice called off", body: `${t} was called off for lightning. Your athlete gets a make-up session this month.` };
+    await pushTo(rows.map((r) => r.uid), { ...m, url: "/schedule", tag: `lightning-${session}` });
+  });
+  revalidatePath(`/coach/session/${session}`);
 }

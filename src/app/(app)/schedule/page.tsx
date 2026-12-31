@@ -3,7 +3,7 @@ import { requireMe } from "@/lib/auth";
 import { asUser } from "@/lib/db";
 import { TZ, money, time } from "@/lib/domain/format";
 import { Card, Empty, Notice, Pill, Title } from "@/components/ui";
-import { book, cancel, joinWaitlist, leaveWaitlist, bookWithCredit } from "./actions";
+import { book, cancel, joinWaitlist, leaveWaitlist, bookWithCredit, markOut, undoMarkOut } from "./actions";
 import { stripeConfigured } from "@/lib/stripe";
 import { daysLabel, mapsLink, KIND_LABEL, type Location } from "@/lib/domain/locations";
 
@@ -12,6 +12,7 @@ export const metadata = { title: "Schedule" };
 type S = {
   id: string; org_id: string; title: string; starts_at: string; ends_at: string; location: string | null;
   coach: string | null; price_cents: number | null; spots: number | null; booked: string[]; kind: string; week: string; plan_name: string | null; covered: string[];
+  outs: string[]; canceled: boolean; hold: string | null;
 };
 type Use = { athlete_id: string; org_id: string; week: string; plan: string; per_week: number | null; booked: number; plan_limit: "allow" | "block" | "charge"; extra_price_cents: number | null };
 type Kid = { id: string; first_name: string; org_id: string };
@@ -21,7 +22,7 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
   const me = await requireMe();
   const payOnline = stripeConfigured && me.features.payments;
   const isFamily = me.roles.includes("guardian") && !me.roles.includes("coach") && !me.roles.includes("owner");
-  const { sessions, kids, usage, paidExtras, wl, credits, packs, places } = await asUser(me.id, async (q) => {
+  const { sessions, kids, usage, paidExtras, wl, credits, packs, places, makeups } = await asUser(me.id, async (q) => {
     const sessions = await q<S>(`
       select s.id, s.org_id, s.title, s.starts_at, s.ends_at, s.location, p.full_name coach, s.price_cents, coalesce(spots_left_held(s.id), spots_left(s.id)) spots,
         s.kind::text kind, week_start(s.starts_at)::text week,
@@ -29,7 +30,10 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
                   join guardians g on g.athlete_id = sa.athlete_id and g.user_id = $1 where sa.session_id = s.id), '{}') booked,
         (select name from plans where id = s.plan_id) plan_name,
         coalesce((select array_agg(m.athlete_id::text) from memberships m join guardians g on g.athlete_id = m.athlete_id and g.user_id = $1
-                  where m.plan_id = s.plan_id and m.status = 'active'), '{}') covered
+                  where m.plan_id = s.plan_id and m.status = 'active'), '{}') covered,
+        coalesce((select array_agg(at.athlete_id::text) from attendance at join guardians g on g.athlete_id = at.athlete_id and g.user_id = $1
+                  where at.session_id = s.id and at.marked_out_by is not null), '{}') outs,
+        s.canceled_at is not null canceled, s.hold_state hold
       from sessions s left join profiles p on p.id = s.coach_id
       where s.starts_at > now() - interval '2 hours' and s.starts_at < now() + interval '21 days'
         and (s.org_id in (select my_org_ids()) or exists (select 1 from session_athletes x where x.session_id = s.id and x.athlete_id in (select my_athlete_ids())))
@@ -45,7 +49,11 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
     const packs = isFamily && payOnline ? await q<{ id: string; org_id: string; name: string; sessions: number; price_cents: number; cap_cents: number | null; valid_days: number }>(
       "select id, org_id, name, sessions, price_cents, cap_cents, valid_days from session_packs where active order by price_cents") : [];
     const places = await q<Location & { org_id: string }>("select org_id, id, name, kind, address, weekdays::int[] weekdays, notes from program_locations where active order by org_id, sort, name");
-    return { sessions, kids, usage, paidExtras, wl, credits, packs, places };
+    const makeups = isFamily ? await q<{ athlete_id: string; n: number; until: string }>(`
+      select m.athlete_id, count(*)::int n, to_char(min(m.expires_on), 'Mon FMDD') until from makeup_credits m
+      join guardians g on g.athlete_id = m.athlete_id and g.user_id = $1
+      where m.used_at is null and m.expires_on >= (now() at time zone 'America/Los_Angeles')::date group by m.athlete_id`, [me.id]) : [];
+    return { sessions, kids, usage, paidExtras, wl, credits, packs, places, makeups };
   });
   const creditFor = (org: string, price: number) => credits.find((c) => c.org_id === org && (c.cap_cents === null || price <= c.cap_cents));
   const use = (athlete: string, org: string, week: string) => usage.find((u) => u.athlete_id === athlete && u.org_id === org && u.week === week);
@@ -89,6 +97,7 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
       ) : null}
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {sp_pack ? <Notice tone="good">Pack bought. Your credits show up here as soon as the payment clears (a few seconds).</Notice> : null}
+      {makeups.length ? <Notice tone="good">{makeups.map((m) => `${kids.find((k) => k.id === m.athlete_id)?.first_name ?? "Your athlete"} has ${m.n} make-up session${m.n === 1 ? "" : "s"} to use by ${m.until}`).join(" · ")}. Just come to any session; it&apos;s covered.</Notice> : null}
       {credits.length ? <Notice tone="good">{credits.map((c) => `${c.remaining} credit${c.remaining === 1 ? "" : "s"} left in ${c.name}`).join(" · ")}</Notice> : null}
       {packs.filter((p) => kids.some((k) => k.org_id === p.org_id)).length ? (
         <section className="flex flex-col gap-2">
@@ -143,7 +152,7 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
                     <div className="mt-1 text-xs text-muted">to {time(s.ends_at)}</div>
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="font-semibold">{s.title}</div>
+                    <div className="font-semibold">{s.title}{s.canceled ? <span className="ml-2 text-sm font-semibold text-bad">Called off</span> : s.hold === "hold" ? <span className="ml-2 text-sm font-semibold text-warn">⚡ Lightning hold</span> : null}</div>
                     <div className="text-sm text-muted">{[s.coach, s.location].filter(Boolean).join(" · ")}</div>
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                       {paid ? <Pill>{money(s.price_cents!)}</Pill> : null}
@@ -152,10 +161,38 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
                     </div>
                   </div>
                 </div>
-                {myKids.length && !started && me.features.booking ? (
+                {myKids.length && !started && !s.canceled && (me.features.booking || me.features.mark_out) ? (
                   <div className="flex flex-col gap-2">
                     {myKids.map((k) => {
                       const booked = s.booked.includes(k.id);
+                      // Booked in a group session: "Can't make it" keeps the head count right and earns a make-up this month.
+                      if (booked && me.features.mark_out && s.kind === "group" && !paid) {
+                        if (s.outs.includes(k.id)) return (
+                          <form key={k.id} action={undoMarkOut} className="flex items-center justify-between gap-3">
+                            <input type="hidden" name="session" value={s.id} /><input type="hidden" name="athlete" value={k.id} />
+                            <span className="text-sm text-soft"><Pill>{k.first_name} is out</Pill><span className="mt-1 block text-[12px] text-gold">Make-up credit added</span></span>
+                            <button aria-label={`${k.first_name} can make it after all`} className="min-h-11 px-2 text-xs font-semibold text-soft hover:text-cream">Can make it now</button>
+                          </form>
+                        );
+                        return (
+                          <div key={k.id} className="flex flex-col gap-2">
+                            <div className="flex items-center justify-between gap-3">
+                              <Pill tone="good">{k.first_name} is booked ✓</Pill>
+                              <details className="group text-right">
+                                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center px-2 text-xs font-semibold text-soft hover:text-cream">Can&apos;t make it</summary>
+                                <form action={markOut} className="mt-1 flex w-[min(78vw,320px)] flex-col gap-2 rounded-md border border-line bg-[#111] p-3 text-left">
+                                  <input type="hidden" name="session" value={s.id} /><input type="hidden" name="athlete" value={k.id} />
+                                  <label className="text-xs text-soft">Reason (optional, the coach sees it)
+                                    <input name="reason" maxLength={120} placeholder="Sick, family trip…" className="mt-1 min-h-11 w-full rounded-md border border-[#333] bg-black px-3 text-[16px] text-cream" /></label>
+                                  <button className="min-h-11 rounded-md bg-gold font-cond text-[15px] font-extrabold uppercase tracking-[1.5px] text-on-gold">Mark {k.first_name} out</button>
+                                  <span className="text-[11px] text-muted">You get a make-up to use this month. Sessions don&apos;t roll over to next month.</span>
+                                </form>
+                              </details>
+                            </div>
+                          </div>
+                        );
+                      }
+                      if (!me.features.booking) return null;
                       if (paid && !booked && s.covered.includes(k.id)) return (
                         <form key={k.id} action={book} className="flex items-center justify-between gap-3">
                           <input type="hidden" name="session" value={s.id} /><input type="hidden" name="athlete" value={k.id} />

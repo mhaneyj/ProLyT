@@ -166,3 +166,34 @@ export async function sendAgeCheckEmail(to: string, first: string, approved: boo
   const res = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify({ from: sender, to, subject, html }) });
   if (!res.ok) console.error("[email] age check refused:", res.status);
 }
+
+/** The Sunday family email: the week in a few lines, from the program. */
+export async function sendWeeklyEmail(to: string, w: { subject: string; summary: string; pbs: string[]; tests: string[]; notes: string[]; next: string[]; makeups: string | null; link: string; program: string }) {
+  const key = process.env.RESEND_API_KEY;
+  const sender = process.env.EMAIL_FROM ?? `ProLyt <signin@${ROOT_DOMAIN}>`;
+  if (!key) {
+    console.log(`[weekly email] ${to} → ${w.subject} | ${w.link}`);
+    return;
+  }
+  const list = (title: string, items: string[], color = "#111") => items.length
+    ? `<p style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#888;margin:20px 0 6px">${escapeHtml(title)}</p>${items.map((i) => `<p style="font-size:15px;line-height:1.5;margin:0 0 6px;color:${color}">${escapeHtml(i)}</p>`).join("")}` : "";
+  const html = `
+    <div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:24px;color:#111">
+      <p style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#b08900;margin:0 0 8px">This week · ${escapeHtml(w.program)}</p>
+      <h1 style="font-size:22px;margin:0 0 8px">${escapeHtml(w.subject)}</h1>
+      <p style="font-size:15px;color:#444;margin:0">${escapeHtml(w.summary)}</p>
+      ${list("Personal bests", w.pbs, "#1a7f37")}
+      ${list("Tested", w.tests)}
+      ${list("From the coaches", w.notes)}
+      ${list("Booked next week", w.next)}
+      ${w.makeups ? `<p style="font-size:14px;color:#444;margin:16px 0 0">${escapeHtml(w.makeups)}</p>` : ""}
+      <p style="margin:24px 0"><a href="${w.link}" style="background:#F8C40A;color:#070707;padding:14px 22px;border-radius:6px;text-decoration:none;font-weight:bold">See the week</a></p>
+      <p style="font-size:12px;color:#888">Sent Sunday evenings. Powered by ProLyt</p>
+    </div>`;
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: sender, to, subject: w.subject, html }),
+  });
+  if (!res.ok) console.error("[email] weekly refused:", res.status);
+}
