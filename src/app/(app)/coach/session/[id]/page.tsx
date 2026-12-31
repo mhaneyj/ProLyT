@@ -7,13 +7,13 @@ import { METRICS, performanceFor, bestOfficial, formatValue, metricLabel, metric
 import { Icon } from "@/components/icons";
 import { Card, SectionLabel } from "@/components/ui";
 import { addNote } from "@/app/(app)/athlete/[id]/actions";
-import { addToSession, allHere, removeFromSession, toggleHere } from "./actions";
+import { addToSession, allHere, removeFromSession, sendRecap, toggleHere } from "./actions";
 import { QuickEntry } from "./quick-entry";
 import { VoiceEntry } from "./voice-entry";
 
 export const metadata = { title: "Session" };
 
-type R = { id: string; first_name: string; last_name: string; position: string | null; birth_date: string; status: string | null; allergies: string | null; conditions: string | null };
+type R = { id: string; first_name: string; last_name: string; position: string | null; birth_date: string; status: string | null; allergies: string | null; conditions: string | null; is_new: boolean; focus: string | null };
 
 export default async function SessionPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; mode?: string }> }) {
   const { id } = await params;
@@ -24,7 +24,11 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
       "select s.id, s.title, s.starts_at, s.ends_at, s.location, p.full_name coach from sessions s left join profiles p on p.id = s.coach_id where s.id = $1", [id]);
     if (!s) return null;
     const roster = await q<R>(`
-      select a.id, a.first_name, a.last_name, a.position, a.birth_date::text, at.status, mn.allergies, mn.conditions
+      select a.id, a.first_name, a.last_name, a.position, a.birth_date::text, at.status, mn.allergies, mn.conditions,
+        not exists (select 1 from attendance p join sessions ps on ps.id = p.session_id
+                    where p.athlete_id = a.id and p.status = 'present' and p.session_id <> sa.session_id
+                      and ps.starts_at < (select starts_at from sessions where id = sa.session_id)) is_new,
+        (select n.focus from coach_notes n where n.athlete_id = a.id and n.focus is not null order by n.created_at desc limit 1) focus
       from session_athletes sa join athletes a on a.id = sa.athlete_id
       left join attendance at on at.session_id = sa.session_id and at.athlete_id = a.id
       left join medical_notes mn on mn.athlete_id = a.id
@@ -82,6 +86,22 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
         </> : null}
       </div>
 
+      {roster.length ? (() => {
+        const fresh = roster.filter((r) => r.is_new), flagged = roster.filter((r) => medical(r)), focused = roster.filter((r) => r.focus);
+        return (
+          <Card className="flex flex-col gap-1.5">
+            <SectionLabel>Before practice</SectionLabel>
+            <p className="text-sm"><span className="font-semibold">{roster.length} expected.</span>{" "}
+              {fresh.length ? <>{fresh.length} new: {fresh.map((r) => r.first_name).join(", ")}. Say hi first.</> : "No first-timers."}{" "}
+              {flagged.length ? <span className="text-warn">{flagged.length} with a medical note.</span> : null}</p>
+            {focused.length ? <ul className="flex flex-col gap-0.5 text-[13px] text-soft">
+              {focused.slice(0, 8).map((r) => <li key={r.id}><span className="font-semibold text-cream">{r.first_name}:</span> {r.focus}</li>)}
+              {focused.length > 8 ? <li className="text-muted">+{focused.length - 8} more on the roster below</li> : null}
+            </ul> : <p className="text-[13px] text-muted">No focus notes yet. Add one after practice and it shows here next time.</p>}
+          </Card>
+        );
+      })() : null}
+
       <div className="flex items-center justify-between">
         <SectionLabel>Roster · tap to check in</SectionLabel>
         {unmarked ? (
@@ -106,9 +126,11 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="flex items-center gap-2 font-semibold">{r.first_name} {r.last_name}
+                    {r.is_new ? <span className="rounded-full bg-gold px-2 py-0.5 text-[11px] font-bold text-on-gold">New</span> : null}
                     {med ? <span className="rounded-full bg-warn px-2 py-0.5 text-[11px] font-bold text-ink">Medical</span> : null}</span>
                   <span className="text-xs text-muted">{[r.position, `Age ${ageOn(r.birth_date)}`, r.status === "absent" ? "Absent" : r.status === "excused" ? "Excused" : null].filter(Boolean).join(" · ")}</span>
                   {med ? <span className="text-xs text-warn">{med}</span> : null}
+                  {r.focus ? <span className="text-xs text-soft">Focus: {r.focus}</span> : null}
                 </span>
               </button>
             </form>
@@ -176,10 +198,27 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
         </section>
       ) : null}
 
+      {here && canLog ? (
+        <Card accent>
+          <section id="recap" className="flex scroll-mt-4 flex-col gap-3">
+            <SectionLabel>After-action recap</SectionLabel>
+            <p className="-mt-1 text-[13px] text-soft">Goes to all {here} {here === 1 ? "athlete" : "athletes"} checked in. It lands on each kid&apos;s progress page, and their family gets a notification.</p>
+            <form action={sendRecap} className="flex flex-col gap-3">
+              <input type="hidden" name="session" value={s.id} />
+              <label htmlFor="recap-body" className="sr-only">What we worked on</label>
+              <textarea id="recap-body" name="body" rows={3} required minLength={2} maxLength={1000} placeholder="What we worked on tonight, and what went well" className="rounded-md border border-[#333] bg-[#111] p-3 text-cream" />
+              <label htmlFor="recap-focus" className="sr-only">Focus this week</label>
+              <input id="recap-focus" name="focus" maxLength={200} placeholder="Focus this week (optional): get off the ball low" className="min-h-12 rounded-md border border-[#333] bg-[#111] px-3 text-cream" />
+              <button className="min-h-12 rounded-md bg-gold font-cond text-[17px] font-extrabold uppercase tracking-[2px] text-on-gold">Send recap to {here}</button>
+            </form>
+          </section>
+        </Card>
+      ) : null}
+
       {roster.length && canLog ? (
         <Card>
           <section id="notes" className="flex scroll-mt-4 flex-col gap-3">
-            <SectionLabel>Coach note</SectionLabel>
+            <SectionLabel>Note for one athlete</SectionLabel>
             <form action={addNote} className="flex flex-col gap-3">
               <input type="hidden" name="session" value={s.id} />
               <label htmlFor="note-athlete" className="sr-only">Athlete</label>

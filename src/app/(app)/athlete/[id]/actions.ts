@@ -158,7 +158,14 @@ export async function addNote(form: FormData) {
     insert into coach_notes (athlete_id, org_id, coach_id, session_id, body, focus)
     select $1, pa.org_id, $2, $3, $4, $5 from program_athletes pa
     where pa.athlete_id = $1 and pa.status = 'active' and is_staff(pa.org_id)
-    order by (pa.org_id = $6) desc nulls last limit 1`, [athlete, me.id, session, body.slice(0, 1000), focus?.slice(0, 200) ?? null, me.orgId]));
+    order by (pa.org_id = $6) desc nulls last limit 1 returning id`, [athlete, me.id, session, body.slice(0, 1000), focus?.slice(0, 200) ?? null, me.orgId]))
+    .then(async (rows) => {
+      if (!rows.length) return;
+      // The family sees every note the moment it's left. Coaches give feedback on the record, never in a private chat with a minor.
+      const { pushTo, familyOf } = await import("@/lib/push");
+      const coach = me.name && me.name !== me.email ? me.name.split(" ")[0] : "Your coach";
+      await pushTo(await familyOf(athlete), { title: `${coach} left a note`, body: body.slice(0, 120), url: `/athlete/${athlete}/progress`, tag: `note-${athlete}` }).catch(() => {});
+    });
   revalidatePath(`/athlete/${athlete}`);
   revalidatePath(`/athlete/${athlete}/progress`);
   if (session) revalidatePath(`/coach/session/${session}`);

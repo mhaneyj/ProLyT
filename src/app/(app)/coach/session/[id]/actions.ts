@@ -183,3 +183,26 @@ export async function saveVoice(input: z.infer<typeof voiceSchema>): Promise<{ o
   const parts = [results ? `${results} result${results > 1 ? "s" : ""}` : null, notes ? `${notes} note${notes > 1 ? "s" : ""}` : null].filter(Boolean);
   return { ok: `Saved ${parts.join(" and ")}. Families see them now.` };
 }
+
+/** After-action recap: one note to every athlete checked in, on their record and their family's phone. */
+export async function sendRecap(form: FormData) {
+  const me = await requireRole("coach", "owner");
+  const session = String(form.get("session") ?? "");
+  const body = String(form.get("body") ?? "").trim().slice(0, 1000);
+  const focus = String(form.get("focus") ?? "").trim().slice(0, 200) || null;
+  if (!z.guid().safeParse(session).success || body.length < 2) return;
+  const sent = await asUser(me.id, (q) => q<{ athlete_id: string; first_name: string; title: string }>(`
+    insert into coach_notes (athlete_id, org_id, coach_id, session_id, body, focus)
+    select at.athlete_id, s.org_id, $2, s.id, $3, $4 from attendance at join sessions s on s.id = at.session_id
+    where at.session_id = $1 and at.status = 'present' and is_staff(s.org_id)
+    returning athlete_id, (select first_name from athletes where id = athlete_id), (select title from sessions where id = $1)`,
+    [session, me.id, body, focus]));
+  const { pushTo, familyOf } = await import("@/lib/push");
+  after(async () => {
+    for (const r of sent) {
+      await pushTo(await familyOf(r.athlete_id), { title: `${r.first_name}: recap from ${r.title}`, body: focus ? `Focus this week: ${focus}` : body.slice(0, 120),
+        url: `/athlete/${r.athlete_id}/progress`, tag: `recap-${session}-${r.athlete_id}` }).catch(() => {});
+    }
+  });
+  revalidatePath(`/coach/session/${session}`);
+}
