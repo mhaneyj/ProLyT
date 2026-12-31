@@ -48,9 +48,20 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
   const here = roster.filter((r) => r.status === "present").length;
   const unmarked = roster.filter((r) => !r.status).length;
   const [o] = await asUser(me.id, (q) => q<{ sports: string[] }>("select sports from orgs where id = $1", [me.orgId]));
-  const [pay] = me.roles.includes("coach") ? await asUser(me.id, (q) => q<{ cents: number | null; mode: string; employee: boolean }>(
-    "select coalesce(m.session_rate_cents, o.group_session_rate_cents) cents, m.pay_mode mode, m.pay_type = 'employee' employee from org_members m join orgs o on o.id = m.org_id where m.org_id = $1 and m.user_id = $2 and m.role = 'coach'", [me.orgId, me.id])) : [];
-  const earnLine = !pay || pay.employee ? null : pay.mode === "pool" ? "Checking athletes in counts toward your share of the monthly pool." : pay.cents ? `Check in at least one athlete and ${money(pay.cents)} is credited to you for this session.` : null;
+  // What this coach is paid for this session: only if it's their session or they claimed a coach slot on it.
+  const [pay] = me.roles.includes("coach") ? await asUser(me.id, (q) => q<{ cents: number | null; mode: string; employee: boolean; is_on: boolean; bonus: number; slots: boolean; one: boolean }>(`
+    select coalesce(m.session_rate_cents, o.group_session_rate_cents) cents, m.pay_mode mode, m.pay_type = 'employee' employee,
+      (s.coach_id = $2 or exists (select 1 from session_coach_claims c where c.session_id = s.id and c.coach_id = $2)) is_on,
+      case when exists (select 1 from session_coach_claims c join session_coach_slots sl on sl.id = c.slot_id
+                        where c.session_id = s.id and c.coach_id = $2 and sl.pos like '7v7%') then o.slot_bonus_7v7_cents else 0 end bonus,
+      exists (select 1 from session_coach_slots sl where sl.session_id = s.id) slots, s.kind = 'one_on_one' one
+    from org_members m join orgs o on o.id = m.org_id join sessions s on s.id = $3
+    where m.org_id = $1 and m.user_id = $2 and m.role = 'coach'`, [me.orgId, me.id, id])) : [];
+  const earnLine = !pay || pay.employee ? null
+    : pay.mode === "pool" ? "Checking athletes in counts toward your share of the monthly pool."
+    : !pay.is_on ? (pay.slots ? "You haven't claimed a shift on this session, so it isn't paid. Claim one on Pick shifts." : null)
+    : pay.one ? "Check the athlete in and your 1-on-1 share is credited to you."
+    : pay.cents ? `Check in at least one athlete and ${money(pay.cents + pay.bonus)} is credited to you for this session${pay.bonus ? " (includes the 7v7 bonus)" : ""}.` : null;
   const tests = [...new Set((o?.sports ?? ["football"]).flatMap((x) => performanceFor(x)))];
   const canRoster = me.perms.includes("roster.manage");
   const canLog = me.perms.includes("results.log");

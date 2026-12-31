@@ -113,7 +113,7 @@ export default async function FamilyHome({ searchParams }: { searchParams: Promi
     <UpNext kicker="Training plan" title={`You picked ${a.plan}`} sub={`${a.price_cents ? `${money(a.price_cents)} a month. ` : ""}Your program will tell you how to pay. You can still book sessions.`} />
   ) : a.next_at ? (
     <UpNext kicker="Next session" title={a.next_title ?? "Training"} sub={[dayTime(a.next_at), a.next_where].filter(Boolean).join(" · ")}>
-      <Link href="/schedule" className="mt-2 text-sm font-semibold text-gold">See the schedule →</Link>
+      <Link href="/schedule" className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-gold">See the schedule →</Link>
     </UpNext>
   ) : card && !card.autograph ? (
     <UpNext kicker="Make it official" title={`Have ${a.first_name} sign the card`} sub="Their autograph goes on the Signed card and every event card they collect.">
@@ -164,7 +164,7 @@ export default async function FamilyHome({ searchParams }: { searchParams: Promi
               <span className="font-display text-[17px] leading-none text-gold">#{card.ranks[0].rank}</span>{rankLine(card.ranks[0]).replace(/^#\d+ /, "")}
             </Link>
           ) : null}
-          <Link href={`/athlete/${a.id}/cards`} className="text-[13px] font-semibold text-gold">{card.cards.length ? `${card.cards.length} event card${card.cards.length === 1 ? "" : "s"} collected · ` : ""}Open card →</Link>
+          <Link href={`/athlete/${a.id}/cards`} className="inline-flex min-h-11 items-center text-[13px] font-semibold text-gold">{card.cards.length ? `${card.cards.length} event card${card.cards.length === 1 ? "" : "s"} collected · ` : ""}Open card →</Link>
         </div>
       ) : null}
 

@@ -66,6 +66,14 @@ export default async function CoachToday({ searchParams }: { searchParams: Promi
     ? await asUser(me.id, (q) => q<{ pay_type: string | null; ready: boolean }>("select pay_type, payouts_enabled ready from org_members where user_id = $1 and org_id = $2 and role = 'coach' limit 1", [me.id, me.orgId]))
     : [];
   const needsPayout = Boolean(pay && pay.pay_type !== "employee" && !pay.ready);
+  // Coach shifts: open spots in the next two weeks, and how many this coach has.
+  const shifts = me.orgId && me.features.coach_shifts
+    ? await asUser(me.id, async (q) => (await q<{ open: number; sessions: number; mine: number }>(`
+        select coalesce(sum(greatest(needed - filled, 0)), 0)::int open,
+          count(distinct session_id) filter (where needed > filled)::int sessions,
+          count(distinct session_id) filter (where mine)::int mine
+        from coach_slot_board($1, 14)`, [me.orgId]))[0])
+    : null;
   const today = mine.filter((s) => isSameLocalDay(s.starts_at));
   const later = mine.filter((s) => !isSameLocalDay(s.starts_at));
   // The session happening now, or the next one today, gets the big card.
@@ -104,6 +112,16 @@ export default async function CoachToday({ searchParams }: { searchParams: Promi
               <span className="tabular text-sm text-soft">{focus.marked}/{focus.booked} marked</span>
             </div>
           </Hero>
+        </Link>
+      ) : null}
+      {shifts && (shifts.open || shifts.mine) ? (
+        <Link href="/coach/shifts" className={`flex items-center gap-3 rounded-[14px] border p-4 hover:border-gold ${shifts.open ? "border-gold/50 bg-gold/[0.07]" : "border-line bg-panel"}`}>
+          <span className={`font-display text-[34px] leading-none ${shifts.open ? "text-gold" : "text-good"}`}>{shifts.open || "✓"}</span>
+          <span className="min-w-0 flex-1 text-sm">
+            <span className="block font-semibold">{shifts.open ? `Open coach ${shifts.open === 1 ? "spot" : "spots"} in the next 2 weeks` : "Your shifts are set"}</span>
+            <span className="block text-[12px] text-muted">{shifts.mine ? `You're on ${shifts.mine} ${shifts.mine === 1 ? "session" : "sessions"}.` : "You haven't picked any yet."}{shifts.open ? ` ${shifts.sessions} ${shifts.sessions === 1 ? "session needs" : "sessions need"} coaches.` : ""}</span>
+          </span>
+          <span className="flex-none text-sm font-bold text-gold">Pick shifts →</span>
         </Link>
       ) : null}
       {due && due.total ? (
