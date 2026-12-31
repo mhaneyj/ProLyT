@@ -1,0 +1,227 @@
+import { describe, it, expect, beforeAll } from "vitest";
+import type { PGlite } from "@electric-sql/pglite";
+import { makeDb, addUser, as } from "./db";
+
+const ORG = "00000000-0000-0000-0000-0000000000a1";
+const OWNER = "10000000-0000-0000-0000-000000000081";
+const COACH = "10000000-0000-0000-0000-000000000082";
+const PARENT = "10000000-0000-0000-0000-000000000083";
+const OTHER = "10000000-0000-0000-0000-000000000084";
+let db: PGlite, kid: string, plan: string;
+
+// A session next week: day 0 = Monday, Pacific.
+const mk = async (day: number, title = "Practice", extra = "") => (await db.query<{ id: string }>(
+  `insert into sessions (org_id, kind, program, title, starts_at, ends_at)
+   values ($1, 'group', 'training', $2,
+     ((week_start(now() + interval '7 days') + make_interval(days => $3, hours => 17))::timestamp at time zone 'America/Los_Angeles'),
+     ((week_start(now() + interval '7 days') + make_interval(days => $3, hours => 19))::timestamp at time zone 'America/Los_Angeles')) returning id`,
+  [ORG, title + extra, day])).rows[0].id;
+const book = (s: string) => db.query("insert into session_athletes (session_id, athlete_id) values ($1,$2) on conflict do nothing", [s, kid]);
+const checkIn = (s: string, st = "present") => as(db, COACH, () => db.query("select check_in($1,$2,$3::attendance_status)", [s, kid, st]));
+const charge = async (s: string) => (await db.query<{ status: string; amount_cents: number }>(
+  "select status, amount_cents from extra_session_charges where session_id = $1 and athlete_id = $2", [s, kid])).rows[0];
+
+beforeAll(async () => {
+  db = await makeDb();
+  for (const u of [OWNER, COACH, PARENT, OTHER]) await addUser(db, u);
+  await db.query("insert into org_members (org_id, user_id, role) values ($1,$2,'owner')", [ORG, OWNER]);
+  await db.query("insert into org_members (org_id, user_id, role, coach_verified, pay_type) values ($1,$2,'coach',true,'contractor')", [ORG, COACH]);
+  kid = (await db.query<{ id: string }>("insert into athletes (first_name, last_name, birth_date) values ('Jake','Ops','2014-01-01') returning id")).rows[0].id;
+  await db.query("insert into program_athletes (org_id, athlete_id, status) values ($1,$2,'active') on conflict do nothing", [ORG, kid]);
+  await db.query("insert into guardians (athlete_id, user_id) values ($1,$2)", [kid, PARENT]);
+  plan = (await db.query<{ id: string }>("insert into plans (org_id, name, price_cents, sessions_per_week) values ($1,'Development',20000,2) returning id", [ORG])).rows[0].id;
+  await db.query("insert into memberships (athlete_id, plan_id, status) values ($1,$2,'active')", [kid, plan]);
+  await db.query("update orgs set extra_price_cents = 5000 where id = $1", [ORG]);
+});
+
+describe("practice plans", () => {
+  let tue: string, tpl: string;
+  const blocks = [
+    { minutes: 10, title: "Dynamic warm-up", grp: "all", drills: ["High knees", "A-skips"] },
+    { minutes: 25, title: "Trenches: get-off", grp: "trenches", drills: ["Get-off", "Board drill"], focus: "Inside hands" },
+    { minutes: 30, title: "7v7 12U", grp: "7v7_12u", drills: [] },
+  ];
+  it("only the head coach or owner builds plans", async () => {
+    tue = await mk(1, "Tue plan");
+    await expect(as(db, COACH, () => db.query("select save_practice_plan($1, null, 'Tuesday', null, $2, $3::jsonb)", [ORG, tue, JSON.stringify(blocks)]))).rejects.toThrow(/head coach or owner/);
+    const r = await as(db, OWNER, () => db.query<{ id: string }>("select save_practice_plan($1, null, 'Tuesday', 'Win the get-off', $2, $3::jsonb) id", [ORG, tue, JSON.stringify(blocks)]));
+    expect(r.rows[0].id).toBeTruthy();
+    const b = await db.query<{ ord: number; grp: string; drills: string[] }>("select ord, grp, drills from practice_blocks where plan_id = $1 order by ord", [r.rows[0].id]);
+    expect(b.rows.map((x) => x.grp)).toEqual(["all", "trenches", "7v7_12u"]);
+    expect(b.rows[1].drills).toEqual(["Get-off", "Board drill"]);
+  });
+  it("coaches see it only once published; families never", async () => {
+    const seen = () => as(db, COACH, () => db.query("select id from practice_plans where session_id = $1", [tue])).then((r) => r.rows.length);
+    expect(await seen()).toBe(0);
+    const id = (await db.query<{ id: string }>("select id from practice_plans where session_id = $1", [tue])).rows[0].id;
+    await as(db, OWNER, () => db.query("select publish_practice_plan($1)", [id]));
+    expect(await seen()).toBe(1);
+    expect((await as(db, COACH, () => db.query("select id from practice_blocks where plan_id = $1", [id]))).rows.length).toBe(3);
+    expect((await as(db, PARENT, () => db.query("select id from practice_plans where session_id = $1", [tue]))).rows.length).toBe(0);
+  });
+  it("a template copies onto several sessions, published, replacing what was there", async () => {
+    tpl = (await as(db, OWNER, () => db.query<{ id: string }>("select save_practice_plan($1, null, 'Standard Tuesday', null, null, $2::jsonb) id", [ORG, JSON.stringify(blocks.slice(0, 2))]))).rows[0].id;
+    const thu = await mk(3, "Thu plan");
+    const n = await as(db, OWNER, () => db.query<{ n: number }>("select apply_practice_template($1, $2::uuid[]) n", [tpl, [tue, thu]]));
+    expect(n.rows[0].n).toBe(2);
+    const p = await db.query<{ published_at: string | null; blocks: number }>(
+      "select p.published_at, (select count(*)::int from practice_blocks b where b.plan_id = p.id) blocks from practice_plans p where p.session_id = any($1)", [[tue, thu]]);
+    expect(p.rows.every((r) => r.published_at && r.blocks === 2)).toBe(true);
+    expect((await as(db, COACH, () => db.query("select id from practice_plans where id = $1", [tpl]))).rows.length).toBe(0); // templates are the builder's
+  });
+  it("saving a published plan makes it a draft until it's published again", async () => {
+    const id = (await db.query<{ id: string }>("select id from practice_plans where session_id = $1", [tue])).rows[0].id;
+    await as(db, OWNER, () => db.query("select save_practice_plan($1, $2, 'Tuesday v2', null, $3, $4::jsonb)", [ORG, id, tue, JSON.stringify(blocks)]));
+    expect((await as(db, COACH, () => db.query("select id from practice_plans where id = $1", [id]))).rows.length).toBe(0);
+    await as(db, OWNER, () => db.query("select publish_practice_plan($1)", [id]));
+    expect((await as(db, COACH, () => db.query("select id from practice_plans where id = $1", [id]))).rows.length).toBe(1);
+  });
+  it("rejects bad blocks", async () => {
+    await expect(as(db, OWNER, () => db.query("select save_practice_plan($1, null, 'X plan', null, null, '[]'::jsonb)", [ORG]))).rejects.toThrow(/at least one block/);
+    await expect(as(db, OWNER, () => db.query("select save_practice_plan($1, null, 'X plan', null, null, $2::jsonb)", [ORG, JSON.stringify([{ minutes: 10, title: "Bad", grp: "DROP TABLE" }])]))).rejects.toThrow();
+  });
+});
+
+describe("mark out, make-ups and extra sessions", () => {
+  let mon: string, tue: string, wed: string, thu: string, fri: string;
+  beforeAll(async () => {
+    mon = await mk(0, "Mon"); tue = await mk(1, "Tue x"); wed = await mk(2, "Wed"); thu = await mk(3, "Thu x"); fri = await mk(4, "Fri");
+    for (const s of [mon, tue, wed, thu, fri]) await book(s);
+  });
+  it("only a guardian marks out, and gets a same-month make-up", async () => {
+    await expect(as(db, OTHER, () => db.query("select mark_out($1,$2,'sick')", [mon, kid]))).rejects.toThrow(/parent or guardian/);
+    const r = await as(db, PARENT, () => db.query<{ ok: boolean }>("select mark_out($1,$2,'Sick') ok", [mon, kid]));
+    expect(r.rows[0].ok).toBe(true);
+    const c = await db.query<{ reason: string; expires_on: string; used_at: string | null }>("select reason, expires_on::text, used_at from makeup_credits where source_session = $1", [mon]);
+    expect(c.rows[0].reason).toBe("marked_out");
+    expect(c.rows[0].used_at).toBeNull();
+    // The spot is released and the coaches see the note.
+    expect((await db.query("select 1 from session_athletes where session_id = $1 and athlete_id = $2", [mon, kid])).rows.length).toBe(0);
+    expect((await as(db, COACH, () => db.query<{ reason: string }>("select reason from session_outs where session_id = $1", [mon]))).rows[0].reason).toBe("Sick");
+  });
+  it("undo before the start takes the credit back", async () => {
+    await as(db, PARENT, () => db.query("select undo_mark_out($1,$2)", [mon, kid]));
+    expect((await db.query("select 1 from makeup_credits where source_session = $1", [mon])).rows.length).toBe(0);
+    expect((await db.query("select 1 from session_athletes where session_id = $1 and athlete_id = $2", [mon, kid])).rows.length).toBe(1);
+    await as(db, PARENT, () => db.query("select mark_out($1,$2,null)", [mon, kid])); // and back out again
+  });
+  it("past the plan's 2 a week: the make-up covers the first extra, then one free, then $50 pending", async () => {
+    await checkIn(tue); await checkIn(wed);             // 2 of 2: covered by the plan
+    expect(await charge(tue)).toBeUndefined();
+    expect(await charge(wed)).toBeUndefined();
+    await checkIn(thu);                                   // 3rd: the Monday make-up covers it
+    expect((await charge(thu)).status).toBe("makeup");
+    expect((await db.query<{ used_session: string }>("select used_session from makeup_credits where source_session = $1", [mon])).rows[0].used_session).toBe(thu);
+    await checkIn(fri);                                   // 4th: first extra in 90 days is free
+    expect((await charge(fri)).status).toBe("free");
+    const sat = await mk(5, "Sat"); await book(sat); await checkIn(sat);
+    const c = await charge(sat);
+    expect(c.status).toBe("pending");
+    expect(c.amount_cents).toBe(5000);
+  });
+  it("the family notice query claims each new extra once", async () => {
+    const q = `with claimed as (update extra_session_charges set notified_at = now() where session_id = $1 and notified_at is null and status in ('free','makeup','pending') returning id, athlete_id, org_id, status)
+      select c.id, a.first_name, pl.per_week from claimed c join athletes a on a.id = c.athlete_id left join lateral (select * from athlete_plan(c.athlete_id, c.org_id)) pl on true`;
+    const sat = (await db.query<{ id: string }>("select session_id id from extra_session_charges where athlete_id = $1 and status = 'pending'", [kid])).rows[0].id;
+    const first = await db.query<{ first_name: string; per_week: number }>(q, [sat]);
+    expect(first.rows[0]).toMatchObject({ first_name: "Jake", per_week: 2 });
+    expect((await db.query(q, [sat])).rows.length).toBe(0);
+  });
+  it("undoing a check-in removes an undecided charge and returns the make-up", async () => {
+    await checkIn(thu, "absent");
+    expect(await charge(thu)).toBeUndefined();
+    expect((await db.query<{ used_at: string | null }>("select used_at from makeup_credits where source_session = $1", [mon])).rows[0].used_at).toBeNull();
+  });
+  it("check-ins in any order still catch the extra", async () => {
+    const k2 = (await db.query<{ id: string }>("insert into athletes (first_name, last_name, birth_date) values ('Ava','Order','2014-03-03') returning id")).rows[0].id;
+    await db.query("insert into program_athletes (org_id, athlete_id, status) values ($1,$2,'active')", [ORG, k2]);
+    const one = (await db.query<{ id: string }>("insert into plans (org_id, name, price_cents, sessions_per_week) values ($1,'Once',10000,1) returning id", [ORG])).rows[0].id;
+    await db.query("insert into memberships (athlete_id, plan_id, status) values ($1,$2,'active')", [k2, one]);
+    const early = await mk(1, "Early"), late = await mk(3, "Late");
+    for (const s of [early, late]) await db.query("insert into session_athletes values ($1,$2)", [s, k2]);
+    await as(db, COACH, () => db.query("select check_in($1,$2,'present')", [late, k2]));  // Thursday entered first
+    await as(db, COACH, () => db.query("select check_in($1,$2,'present')", [early, k2])); // then Tuesday
+    expect((await db.query("select 1 from extra_session_charges where athlete_id = $1", [k2])).rows.length).toBe(1);
+  });
+  it("a make-up from a later month doesn't pay for this month's extra", async () => {
+    const k3 = (await db.query<{ id: string }>("insert into athletes (first_name, last_name, birth_date) values ('Max','Month','2014-04-04') returning id")).rows[0].id;
+    await db.query("insert into program_athletes (org_id, athlete_id, status) values ($1,$2,'active')", [ORG, k3]);
+    const one = (await db.query<{ id: string }>("select id from plans where name = 'Once'")).rows[0].id;
+    await db.query("insert into memberships (athlete_id, plan_id, status) values ($1,$2,'active')", [k3, one]);
+    // A credit from a session two months out (marked out ahead of time).
+    const later = (await db.query<{ id: string }>(`insert into sessions (org_id, kind, program, title, starts_at, ends_at)
+      values ($1,'group','training','Later month', date_trunc('month', now() + interval '2 months') + interval '5 days 17 hours',
+              date_trunc('month', now() + interval '2 months') + interval '5 days 19 hours') returning id`, [ORG])).rows[0].id;
+    await db.query("insert into makeup_credits (org_id, athlete_id, source_session, reason, expires_on) values ($1,$2,$3,'marked_out', month_end_pt((select starts_at from sessions where id = $3)))", [ORG, k3, later]);
+    const a = await mk(1, "M1"), b = await mk(2, "M2");
+    for (const s of [a, b]) await db.query("insert into session_athletes values ($1,$2)", [s, k3]);
+    for (const s of [a, b]) await as(db, COACH, () => db.query("select check_in($1,$2,'present')", [s, k3]));
+    expect((await db.query<{ status: string }>("select status from extra_session_charges where athlete_id = $1", [k3])).rows[0].status).toBe("free");
+    expect((await db.query<{ used_at: string | null }>("select used_at from makeup_credits where athlete_id = $1", [k3])).rows[0].used_at).toBeNull();
+  });
+  it("only the owner waives; parents can see their own charges; the coach can't", async () => {
+    const id = (await db.query<{ id: string }>("select id from extra_session_charges where athlete_id = $1 and status = 'pending'", [kid])).rows[0].id;
+    await expect(as(db, COACH, () => db.query("select decide_extra_charge($1,'waive',null)", [id]))).rejects.toThrow(/Unknown charge/);
+    expect((await as(db, COACH, () => db.query("select id from extra_session_charges where id = $1", [id]))).rows.length).toBe(0);
+    expect((await as(db, PARENT, () => db.query("select id from extra_session_charges where id = $1", [id]))).rows.length).toBe(1);
+    await as(db, OWNER, () => db.query("select decide_extra_charge($1,'waive','First week, on us')", [id]));
+    expect((await db.query<{ status: string }>("select status from extra_session_charges where id = $1", [id])).rows[0].status).toBe("waived");
+    await expect(as(db, OWNER, () => db.query("select record_extra_charge($1,'charged','pi_x',null,$2)", [id, OWNER]))).rejects.toThrow(); // service only
+  });
+  it("a marked-out spot can't be taken back once someone else filled it", async () => {
+    const full = await mk(6, "Full Sun"); await db.query("update sessions set capacity = 1 where id = $1", [full]); await book(full);
+    await as(db, PARENT, () => db.query("select mark_out($1,$2,null)", [full, kid]));
+    const other = (await db.query<{ id: string }>("insert into athletes (first_name, last_name, birth_date) values ('Ty','Other','2014-02-02') returning id")).rows[0].id;
+    await db.query("insert into session_athletes (session_id, athlete_id) values ($1,$2)", [full, other]);
+    await expect(as(db, PARENT, () => db.query("select undo_mark_out($1,$2)", [full, kid]))).rejects.toThrow(/spot was taken/);
+  });
+  it("marked-out sessions don't count toward the weekly limit", async () => {
+    const n = await db.query<{ n: number }>("select plan_sessions_booked($1,$2,$3::timestamptz) n", [kid, ORG, (await db.query<{ s: string }>("select starts_at::text s from sessions where id = $1", [mon])).rows[0].s]);
+    expect(n.rows[0].n).toBe(5); // Mon marked out (released): Tue, Wed, Thu, Fri, Sat
+  });
+  it("can't mark out after the start", async () => {
+    const now = (await db.query<{ id: string }>("insert into sessions (org_id, kind, program, title, starts_at, ends_at) values ($1,'group','training','Now', now() - interval '5 minutes', now() + interval '1 hour') returning id", [ORG])).rows[0].id;
+    await book(now);
+    await expect(as(db, PARENT, () => db.query("select mark_out($1,$2,null)", [now, kid]))).rejects.toThrow(/already started/);
+  });
+});
+
+describe("lightning hold", () => {
+  let now: string;
+  beforeAll(async () => {
+    now = (await db.query<{ id: string }>("insert into sessions (org_id, kind, program, title, starts_at, ends_at) values ($1,'group','training','Storm', now() - interval '10 minutes', now() + interval '110 minutes') returning id", [ORG])).rows[0].id;
+    await book(now);
+  });
+  it("staff only; hold, resume, then call off gives everyone booked a make-up", async () => {
+    await expect(as(db, PARENT, () => db.query("select lightning_hold($1,'hold')", [now]))).rejects.toThrow(/Coaches only/);
+    await expect(as(db, COACH, () => db.query("select lightning_hold($1,'resume')", [now]))).rejects.toThrow(/isn't on hold/);
+    await as(db, COACH, () => db.query("select lightning_hold($1,'hold')", [now]));
+    await as(db, COACH, () => db.query("select lightning_hold($1,'resume')", [now]));
+    await as(db, COACH, () => db.query("select lightning_hold($1,'hold')", [now]));
+    await db.query("insert into extra_session_charges (org_id, athlete_id, session_id, amount_cents, status) values ($1,$2,$3,5000,'pending')", [ORG, kid, now]);
+    const n = await as(db, COACH, () => db.query<{ n: number }>("select lightning_hold($1,'call') n", [now]));
+    expect((await db.query("select 1 from extra_session_charges where session_id = $1", [now])).rows.length).toBe(0);
+    expect(n.rows[0].n).toBe(1);
+    const s = await db.query<{ hold_state: string; canceled_at: string | null }>("select hold_state, canceled_at from sessions where id = $1", [now]);
+    expect(s.rows[0].hold_state).toBe("called");
+    expect(s.rows[0].canceled_at).not.toBeNull();
+    expect((await db.query<{ reason: string }>("select reason from makeup_credits where source_session = $1", [now])).rows[0].reason).toBe("lightning");
+    await expect(as(db, COACH, () => db.query("select lightning_hold($1,'hold')", [now]))).rejects.toThrow(/already called off/);
+  });
+  it("refuses outside the session window", async () => {
+    const later = await mk(2, "Later");
+    await expect(as(db, COACH, () => db.query("select lightning_hold($1,'hold')", [later]))).rejects.toThrow(/hour before/);
+  });
+});
+
+describe("weekly digest", () => {
+  it("lists the week and personal-best context; service only", async () => {
+    const w = (await db.query<{ w: string }>("select week_start(starts_at)::text w from sessions where title = 'Tue x'")).rows[0].w;
+    const due = await db.query<{ athlete_id: string }>("select * from due_weekly($1::date)", [w]);
+    expect(due.rows.some((r) => r.athlete_id === kid)).toBe(true);
+    const d = (await db.query<{ d: { first: string; attended: number; next: unknown[] } }>("select weekly_digest($1,$2,$3::date) d", [kid, ORG, w])).rows[0].d;
+    expect(d.first).toBe("Jake");
+    expect(d.attended).toBeGreaterThanOrEqual(3);
+    await expect(as(db, PARENT, () => db.query("select weekly_digest($1,$2,$3::date)", [kid, ORG, w]))).rejects.toThrow();
+  });
+});

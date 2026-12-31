@@ -1,6 +1,7 @@
 import "server-only";
 import { asService } from "./db";
-import { sendNudgeEmail, sendReportEmail } from "./email";
+import { sendNudgeEmail, sendReportEmail, sendWeeklyEmail } from "./email";
+import { weeklyLines, type WeeklyDigest } from "./weekly";
 import { lastMonth, reportLines, type MonthReport } from "./report";
 import { programOrigin } from "./invite";
 import { pushTo } from "./push";
@@ -68,4 +69,24 @@ export async function runReports(now?: Date) {
     sent++;
   }
   return { month, sent };
+}
+
+/** Sunday evening: each family gets their athlete's week. Claimed per athlete and week, so a rerun never double-sends. */
+export async function runWeekly(now?: Date) {
+  const [{ week }] = await asService((q) => q<{ week: string }>("select week_start(coalesce($1::timestamptz, now()))::text week", [now?.toISOString() ?? null]));
+  const due = await asService((q) => q<{ athlete_id: string; org_id: string }>("select athlete_id, org_id from due_weekly($1::date)", [week]));
+  let sent = 0;
+  for (const d of due) {
+    const [row] = await asService((q) => q<{ d: WeeklyDigest }>("select weekly_digest($1, $2, $3::date) d", [d.athlete_id, d.org_id, week]));
+    if (!row?.d) continue;
+    const who = await asService((q) => q<Who>("select * from claim_nudge('weekly', $1, $2, $3, '{}'::jsonb)", [d.org_id, d.athlete_id, week]));
+    if (!who.length) continue;
+    const L = weeklyLines(row.d, who[0].org_name);
+    const path = `/athlete/${d.athlete_id}/progress`;
+    const origin = programOrigin(who[0], { proto: "https", host: who[0].custom_domain ?? "" });
+    await pushTo(who.filter((w) => w.has_push).map((w) => w.user_id), { title: L.subject, body: L.summary, url: path, tag: `weekly-${d.athlete_id}` });
+    await Promise.allSettled(who.map((w) => sendWeeklyEmail(w.email, { ...L, link: `${origin}${path}`, program: w.org_name })));
+    sent++;
+  }
+  return { week, sent };
 }

@@ -44,6 +44,9 @@ export const GUIDE: Topic[] = [
     summary: "Each plan has a monthly price and may be limited by grade or seats. A class plan can be added on top of a main plan.",
     steps: ["Open your athlete from Home and tap Choose a plan.", "Plans that don't fit your athlete's grade or are full show why.", "Billing starts on the program's start date, not today. A one-time registration fee is charged at checkout.", "To change or stop a plan, ask the program. Staff can add or end plans for you."] },
 
+  { id: "mark-out", title: "Can't make it? Mark your athlete out", roles: ["family"], href: "/schedule?view=mine", linkLabel: "My bookings",
+    summary: "Tell the coaches before a session and get a make-up to use the same month. Sessions don't roll over to the next month; a no-show without notice gets no make-up.",
+    steps: ["Open Schedule, My bookings.", "Tap Can't make it on the session, add a reason if you like, and confirm.", "Come to any other session this month; the make-up covers it.", "Plans changed? Tap Can make it now before the session starts."] },
   { id: "privacy", title: "Privacy for young athletes", roles: ["family", "coach", "owner"], summary: "Athletes under 13 have no login of their own and are never named on public boards. Parents control sharing.",
     steps: ["Only the family and the coaches who work with an athlete see their card and goals.", "Boards name only athletes 13 and older whose parent opted in.", "School is visible only to the athlete's program coaches."] },
 
@@ -62,9 +65,17 @@ export const GUIDE: Topic[] = [
   { id: "coach-waitlist", title: "Removing a kid from a session", roles: ["coach"], summary: "If you remove an athlete from a full session, the next family on the waitlist is offered the spot. A pack credit used for that session returns to the family.", steps: ["Open the session and remove the athlete.", "ProLyt offers the freed spot to the next family automatically."] },
 
   // ---------- Owners ----------
+  { id: "owner-practice", title: "Build practice plans", roles: ["owner"], href: "/owner/practice", linkLabel: "Open Practice plans",
+    summary: "Build the night in blocks with minutes, who each block is for, drills and a focus. Save a template, then use it on many nights at once.",
+    steps: ["Open Practice plans and tap New template.", "Edit the blocks: minutes, who it's for, drills (tap to add) and a coaching point.", "Save the template, check the nights below it, and tap Use on these nights. It's published right away.", "Tap a single night to change its focus and publish just that night.", "Coaches get a notification and see the whole night with their own block marked."] },
+  { id: "owner-extras", title: "Extra sessions past a plan", roles: ["owner"], href: "/owner/extras", linkLabel: "Open Extra sessions",
+    summary: "Kids are never turned away. When a kid trains more than their plan covers in a week, a make-up credit covers it first, the first extra in 90 days is free, and after that you charge or waive.",
+    steps: ["Set your extra session price (Game-Fit: $50).", "Coaches check kids in like normal.", "Open Extra sessions and tap Charge to use the card on file, or Waive.", "Nothing is charged until you tap Charge. Put the extra session rule in your registration terms."] },
   { id: "owner-shifts", title: "Set up coach shifts", roles: ["owner"], href: "/owner/shifts", linkLabel: "Open Coach shifts",
     summary: "Add coach slots to the sessions that need coaches, by position. Coaches claim them; each coach on a session is paid for it.",
     steps: ["Post the month's sessions first.", "On Coach shifts, check the sessions, pick a position and how many coaches it needs (2 by default).", "Repeat for each position and each 7v7 team.", "Coaches claim slots on Pick shifts. Watch the open count and fill gaps.", "Remove a coach any time. Coaches can drop up to 24 hours before."] },
+  { id: "coach-lightning", title: "Lightning hold", roles: ["coach", "owner"], summary: "Rain doesn't stop practice; lightning does. One tap tells every family on the session.",
+    steps: ["Open the session and tap Lightning hold, then Start hold. Everyone off the field.", "Wait 30 minutes after the last strike, then tap Back on.", "Or tap Call it off. Every booked athlete gets a make-up credit."] },
   { id: "coach-shifts", title: "Pick your shifts", roles: ["coach"], href: "/coach/shifts", linkLabel: "Open Pick shifts",
     summary: "Claim the practices and camps you'll coach, by position. Claim one night or a whole month at once.",
     steps: ["Open Pick shifts from Today.", "Tap Claim on a night, or Claim the month for your position.", "Drop a shift up to 24 hours before if plans change; after that, tell the program owner.", "You're credited your session pay once the first kid is checked in. It pays out Friday."] },

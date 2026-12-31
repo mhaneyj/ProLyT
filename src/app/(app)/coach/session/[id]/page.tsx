@@ -7,7 +7,8 @@ import { METRICS, performanceFor, bestOfficial, formatValue, metricLabel, metric
 import { Icon } from "@/components/icons";
 import { Card, SectionLabel } from "@/components/ui";
 import { addNote } from "@/app/(app)/athlete/[id]/actions";
-import { addToSession, allHere, removeFromSession, sendRecap, toggleHere } from "./actions";
+import { addToSession, allHere, lightningHold, removeFromSession, sendRecap, toggleHere } from "./actions";
+import { blockTimes, groupLabel } from "@/lib/domain/practice";
 import { QuickEntry } from "./quick-entry";
 import { VoiceEntry } from "./voice-entry";
 import { DebriefEntry } from "./debrief-entry";
@@ -15,14 +16,17 @@ import { DebriefEntry } from "./debrief-entry";
 export const metadata = { title: "Session" };
 
 type R = { id: string; first_name: string; last_name: string; position: string | null; birth_date: string; status: string | null; allergies: string | null; conditions: string | null; is_new: boolean; focus: string | null };
+type PB = { minutes: number; title: string; grp: string; drills: string[]; focus: string | null; with_prev: boolean };
 
 export default async function SessionPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; mode?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
   const me = await requireRole("coach", "owner");
   const data = await asUser(me.id, async (q) => {
-    const [s] = await q<{ id: string; title: string; starts_at: string; ends_at: string; location: string | null; coach: string | null }>(
-      "select s.id, s.title, s.starts_at, s.ends_at, s.location, p.full_name coach from sessions s left join profiles p on p.id = s.coach_id where s.id = $1", [id]);
+    const [s] = await q<{ id: string; title: string; starts_at: string; ends_at: string; location: string | null; coach: string | null; hold_state: string | null; canceled: boolean; hold_open: boolean }>(
+      `select s.id, s.title, s.starts_at, s.ends_at, s.location, p.full_name coach, s.hold_state, s.canceled_at is not null canceled,
+         now() between s.starts_at - interval '1 hour' and s.ends_at + interval '2 hours' hold_open
+       from sessions s left join profiles p on p.id = s.coach_id where s.id = $1`, [id]);
     if (!s) return null;
     const roster = await q<R>(`
       select a.id, a.first_name, a.last_name, a.position, a.birth_date::text, at.status, mn.allergies, mn.conditions,
@@ -41,10 +45,17 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
       where pa.org_id = (select org_id from sessions where id = $1) and pa.status = 'active'
         and not exists (select 1 from session_athletes sa where sa.session_id = $1 and sa.athlete_id = a.id)
       order by a.first_name`, [id]);
-    return { s, roster, results, others };
+    // Tonight's plan (coaches see it once published; the head coach sees drafts too) and the positions this coach claimed.
+    const [plan] = await q<{ id: string; name: string; focus: string | null; published: boolean }>(
+      "select id, name, focus, published_at is not null published from practice_plans where session_id = $1", [id]);
+    const blocks = plan ? await q<PB>("select minutes, title, grp, drills, focus, with_prev from practice_blocks where plan_id = $1 order by ord", [plan.id]) : [];
+    const myPos = (await q<{ pos: string }>("select sl.pos from session_coach_claims c join session_coach_slots sl on sl.id = c.slot_id where c.session_id = $1 and c.coach_id = $2", [id, me.id])).map((r) => r.pos);
+    const outs = await q<{ first_name: string; reason: string | null }>(
+      "select a.first_name, o.reason from session_outs o join athletes a on a.id = o.athlete_id where o.session_id = $1 order by a.first_name", [id]);
+    return { s, roster, results, others, plan, blocks, myPos, outs };
   });
   if (!data) notFound();
-  const { s, roster, results, others } = data;
+  const { s, roster, results, others, plan, blocks, myPos, outs } = data;
   const here = roster.filter((r) => r.status === "present").length;
   const unmarked = roster.filter((r) => !r.status).length;
   const [o] = await asUser(me.id, (q) => q<{ sports: string[] }>("select sports from orgs where id = $1", [me.orgId]));
@@ -98,7 +109,7 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
         </> : null}
       </div>
 
-      {roster.length ? (() => {
+      {roster.length || outs.length ? (() => {
         const fresh = roster.filter((r) => r.is_new), flagged = roster.filter((r) => medical(r)), focused = roster.filter((r) => r.focus);
         return (
           <Card className="flex flex-col gap-1.5">
@@ -106,6 +117,7 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
             <p className="text-sm"><span className="font-semibold">{roster.length} expected.</span>{" "}
               {fresh.length ? <>{fresh.length} new: {fresh.map((r) => r.first_name).join(", ")}. Say hi first.</> : "No first-timers."}{" "}
               {flagged.length ? <span className="text-warn">{flagged.length} with a medical note.</span> : null}</p>
+            {outs.length ? <p className="text-[13px] text-soft"><span className="font-semibold text-cream">Out (parent told us):</span> {outs.map((r) => `${r.first_name}${r.reason ? ` (${r.reason})` : ""}`).join(", ")}</p> : null}
             {focused.length ? <ul className="flex flex-col gap-0.5 text-[13px] text-soft">
               {focused.slice(0, 8).map((r) => <li key={r.id}><span className="font-semibold text-cream">{r.first_name}:</span> {r.focus}</li>)}
               {focused.length > 8 ? <li className="text-muted">+{focused.length - 8} more on the roster below</li> : null}
@@ -113,6 +125,59 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
           </Card>
         );
       })() : null}
+
+      {s.canceled ? <div role="status" className="rounded-[12px] border border-bad bg-bad/10 p-3 text-sm font-semibold">Called off for lightning. Every booked athlete got a make-up credit.</div>
+        : s.hold_state === "hold" ? <div role="status" className="rounded-[12px] border border-warn bg-warn/10 p-3 text-sm font-semibold">⚡ Lightning hold. Everyone off the field. Families were told practice is paused. Wait 30 minutes after the last strike.</div> : null}
+
+      {me.features.practice_plans && plan && blocks.length && (plan.published || me.perms.includes("sessions.manage_all")) ? (() => {
+        const times = blockTimes(s.starts_at, blocks);
+        return (
+          <Card className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <SectionLabel>Tonight&apos;s plan</SectionLabel>
+              {!plan.published ? <span className="text-xs text-warn">Draft · coaches can&apos;t see it yet</span> : null}
+            </div>
+            {plan.focus ? <p className="text-sm"><span className="font-semibold text-gold">Focus:</span> {plan.focus}</p> : null}
+            <ol className="flex flex-col gap-1.5">
+              {blocks.map((b, i) => {
+                const mine = myPos.includes(b.grp);
+                return (
+                  <li key={i} className={`rounded-[10px] border p-2.5 ${mine ? "border-gold bg-gold/[0.08]" : "border-line"}`}>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-semibold">{b.title}{mine ? <span className="ml-2 rounded-full bg-gold px-2 py-0.5 text-[11px] font-bold text-on-gold">You</span> : null}</span>
+                      <span className="tabular flex-none text-xs text-soft">{times[i].from}–{times[i].to}</span>
+                    </div>
+                    <div className="text-xs text-muted">{groupLabel(b.grp)} · {b.minutes} min{b.with_prev ? " · same time as above" : ""}</div>
+                    {b.drills.length ? <div className="mt-1 text-[13px] text-soft">{b.drills.join(" · ")}</div> : null}
+                    {b.focus ? <div className="mt-1 text-[13px]"><span className="font-semibold">Coaching point:</span> {b.focus}</div> : null}
+                  </li>
+                );
+              })}
+            </ol>
+          </Card>
+        );
+      })() : null}
+
+      {me.features.lightning && s.hold_open && !s.canceled ? (
+        <details className="rounded-[12px] border border-line" open={s.hold_state === "hold"}>
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-4 text-sm font-semibold">⚡ Lightning hold <Icon name="chevron" size={18} className="text-muted" /></summary>
+          <div className="flex flex-col gap-2 px-4 pb-4 text-sm text-soft">
+            <p>Thunder or lightning: everyone off the field. Rain alone doesn&apos;t stop practice. Restart 30 minutes after the last strike.</p>
+            <div className="grid grid-cols-2 gap-2">
+              {s.hold_state === "hold" ? (
+                <form action={lightningHold}><input type="hidden" name="session" value={s.id} /><input type="hidden" name="action" value="resume" />
+                  <button className="min-h-12 w-full rounded-md border border-good font-semibold text-good">Back on</button></form>
+              ) : (
+                <form action={lightningHold}><input type="hidden" name="session" value={s.id} /><input type="hidden" name="action" value="hold" />
+                  <button className="min-h-12 w-full rounded-md bg-warn font-semibold text-ink">Start hold</button></form>
+              )}
+              <form action={lightningHold}><input type="hidden" name="session" value={s.id} /><input type="hidden" name="action" value="call" />
+                <button className="min-h-12 w-full rounded-md border border-bad font-semibold text-bad">Call it off</button></form>
+            </div>
+            <p className="text-xs text-muted">Each tap notifies every family on this session. Calling it off gives every booked athlete a make-up credit.</p>
+          </div>
+        </details>
+      ) : null}
 
       <div className="flex items-center justify-between">
         <SectionLabel>Roster · tap to check in</SectionLabel>
