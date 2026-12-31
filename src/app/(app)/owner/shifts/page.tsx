@@ -17,7 +17,7 @@ const field = "mt-1 min-h-11 rounded-md border border-[#333] bg-[#111] px-2 text
 export default async function CoachShifts({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const sp = await searchParams;
   const me = await requireMe();
-  if (!me.orgId || !me.perms.includes("sessions.manage_all")) notFound();
+  if (!me.orgId || !me.perms.includes("sessions.manage_all") || !me.features.coach_shifts) notFound();
   const { rows, upcoming } = await asUser(me.id, async (q) => ({
     rows: await q<BoardRow>("select * from coach_slot_board($1, 63)", [me.orgId]),
     upcoming: await q<Sess>(`select s.id, s.title, s.starts_at, s.location,

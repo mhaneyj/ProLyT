@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { asUser } from "@/lib/db";
 import { dayTime, TZ } from "@/lib/domain/format";
@@ -15,6 +16,7 @@ const btn = "min-h-11 rounded-md px-3 font-cond text-[14px] font-extrabold upper
 export default async function PickShifts({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const sp = await searchParams;
   const me = await requireRole("coach", "owner");
+  if (!me.features.coach_shifts) notFound();
   const rows = await asUser(me.id, (q) => q<BoardRow>("select * from coach_slot_board($1, 63)", [me.orgId]));
   const sessions = bySession(rows);
   const mine = sessions.filter((s) => s.mine);

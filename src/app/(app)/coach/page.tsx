@@ -126,8 +126,8 @@ export default async function CoachToday({ searchParams }: { searchParams: Promi
       {me.perms.includes("sessions.post") || me.perms.includes("sessions.manage_all") ? <LinkButton href="/coach/new" kind="ghost">+ New session</LinkButton> : null}
       <nav aria-label="Coach tools" className="grid grid-cols-2 gap-2">
         {[
-          ["/coach/shifts", "Pick shifts"],
-          me.perms.includes("sessions.manage_all") ? ["/owner/shifts", "Coach shifts"] : null,
+          me.features.coach_shifts ? ["/coach/shifts", "Pick shifts"] : null,
+          me.features.coach_shifts && me.perms.includes("sessions.manage_all") ? ["/owner/shifts", "Coach shifts"] : null,
           me.features.messaging ? ["/messages/new", "Message"] : null,
           me.perms.includes("results.log") ? ["/coach/roster", "Roster board"] : null,
           programStaffOnly(me) ? null : ["/feed?tab=rankings", "Power rankings"],

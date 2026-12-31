@@ -2,12 +2,13 @@ import { asUser } from "@/lib/db";
 import { Notice, SectionLabel } from "@/components/ui";
 import { startThread } from "../../messages/actions";
 import { addMembership, endMembership } from "./staff-actions";
+import { ActionShotButton } from "./action-shot-button";
 
 type Mem = { id: string; plan: string; status: string; billed: boolean; price: number };
 type Plan = { id: string; name: string; price: number };
 
 /** Staff-only: message the family, and see or change which plans this athlete is on. */
-export async function StaffPanel({ me, athleteId, first, canManage, sp }: { me: { id: string; orgId: string | null }; athleteId: string; first: string; canManage: boolean; sp: { mem?: string; mem_error?: string } }) {
+export async function StaffPanel({ me, athleteId, first, canManage, canFilm = false, sp }: { me: { id: string; orgId: string | null }; athleteId: string; first: string; canManage: boolean; canFilm?: boolean; sp: { mem?: string; mem_error?: string } }) {
   const { mems, plans } = canManage && me.orgId ? await asUser(me.id, async (q) => ({
     mems: await q<Mem>(`select m.id, p.name plan, m.status::text status, (m.stripe_subscription_id is not null) billed, p.price_cents price
       from memberships m join plans p on p.id = m.plan_id where m.athlete_id = $1 and p.org_id = $2 and m.status in ('pending','active','past_due','paused') order by p.class_only, m.created_at desc`, [athleteId, me.orgId]),
@@ -21,6 +22,7 @@ export async function StaffPanel({ me, athleteId, first, canManage, sp }: { me: 
         <input type="hidden" name="kind" value="athlete" /><input type="hidden" name="target" value={athleteId} />
         <button className="min-h-12 w-full rounded-md bg-gold px-4 text-sm font-bold text-on-gold">Message {first} and family</button>
       </form>
+      {canFilm ? <ActionShotButton athlete={athleteId} first={first} /> : null}
       {canManage ? (
         <>
           <SectionLabel>Plans and payment</SectionLabel>

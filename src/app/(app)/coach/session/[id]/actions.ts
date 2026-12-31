@@ -188,6 +188,7 @@ export async function saveVoice(input: z.infer<typeof voiceSchema>): Promise<{ o
 /** After-action recap: one note to every athlete checked in, on their record and their family's phone. */
 export async function sendRecap(form: FormData) {
   const me = await requireRole("coach", "owner");
+  if (!me.features.recaps) return;
   const session = String(form.get("session") ?? "");
   const body = String(form.get("body") ?? "").trim().slice(0, 1000);
   const focus = String(form.get("focus") ?? "").trim().slice(0, 200) || null;
@@ -221,6 +222,7 @@ const debriefSchema = z.object({
 /** Saves the after-practice debrief the coach checked: skill ratings and notes, then tells each family. */
 export async function saveDebrief(input: z.infer<typeof debriefSchema>): Promise<{ ok?: string; error?: string }> {
   const me = await requireRole("coach", "owner");
+  if (!me.features.debrief) return { error: "The debrief is switched off for this program" };
   const p = debriefSchema.safeParse(input);
   if (!p.success) return { error: "Nothing to save yet" };
   const { session, items } = p.data;

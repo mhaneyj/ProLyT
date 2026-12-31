@@ -14,6 +14,7 @@ const fail = (e: unknown) => redirect(`${BACK}?error=${encodeURIComponent(dbMess
 /** Claim one slot. */
 export async function claimSlot(form: FormData) {
   const me = await requireRole("coach", "owner");
+  if (!me.features.coach_shifts) return;
   const slot = form.get("slot");
   if (!isId(slot)) return;
   let n = 0;
@@ -25,6 +26,7 @@ export async function claimSlot(form: FormData) {
 /** Claim every open slot for one position in one month (skips full ones and days you already have). */
 export async function claimMonth(form: FormData) {
   const me = await requireRole("coach", "owner");
+  if (!me.features.coach_shifts) return;
   const pos = form.get("pos"), month = String(form.get("month") ?? "");
   if (!isSlotPosition(pos) || !/^\d{4}-\d{2}$/.test(month)) return;
   let n = 0;

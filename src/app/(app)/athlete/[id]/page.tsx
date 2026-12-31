@@ -181,7 +181,7 @@ export default async function AthleteProfile({ params, searchParams }: { params:
         </Link>
       ) : null}
 
-      {isStaff && !a.family && me.orgId ? <StaffPanel me={me} athleteId={a.id} first={a.first_name} canManage={me.perms.includes("roster.manage")} sp={sp as { mem?: string; mem_error?: string }} /> : null}
+      {isStaff && !a.family && me.orgId ? <StaffPanel me={me} athleteId={a.id} first={a.first_name} canManage={me.perms.includes("roster.manage")} canFilm={me.perms.includes("film.manage") && me.features.action_shots} sp={sp as { mem?: string; mem_error?: string }} /> : null}
 
       {a.family || me.perms.includes("medical.view") ? (
         <Link href={`/athlete/${a.id}/contact`} className="flex min-h-12 items-center justify-between rounded-xl border border-line px-4 text-sm hover:border-gold">

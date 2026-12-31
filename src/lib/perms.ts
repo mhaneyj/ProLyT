@@ -21,6 +21,10 @@ export const FEATURES = [
   ["messaging", "Team messaging"],
   ["age_checks", "Age verification"],
   ["coach_pages", "Coach pages"],
+  ["coach_shifts", "Coach shift sign-up"],
+  ["debrief", "Coach debrief and skill ratings"],
+  ["recaps", "After-practice recaps"],
+  ["action_shots", "Coach action shots for cards"],
 ] as const;
 export type Features = Record<(typeof FEATURES)[number][0], boolean>;
 

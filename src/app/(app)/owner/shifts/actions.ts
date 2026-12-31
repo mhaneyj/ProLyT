@@ -11,6 +11,7 @@ const BACK = "/owner/shifts";
 /** Set how many coaches one position needs on the checked sessions (0 removes it). */
 export async function setSlots(form: FormData) {
   const me = await requirePerm("sessions.manage_all");
+  if (!me.features.coach_shifts) return;
   const sessions = form.getAll("session").filter(isId);
   const pos = form.get("pos"), needed = Number(form.get("needed"));
   if (!isSlotPosition(pos) || !Number.isInteger(needed)) redirect(`${BACK}?error=${encodeURIComponent("Pick a position and how many coaches")}`);

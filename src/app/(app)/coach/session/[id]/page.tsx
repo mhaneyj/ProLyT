@@ -199,7 +199,7 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
         </section>
       ) : null}
 
-      {here && canLog ? (
+      {here && canLog && me.features.debrief ? (
         <Card>
           <section id="debrief" className="flex scroll-mt-4 flex-col gap-3">
             <SectionLabel>60-second debrief</SectionLabel>
@@ -209,7 +209,7 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
         </Card>
       ) : null}
 
-      {here && canLog ? (
+      {here && canLog && me.features.recaps ? (
         <Card accent>
           <section id="recap" className="flex scroll-mt-4 flex-col gap-3">
             <SectionLabel>After-action recap</SectionLabel>
