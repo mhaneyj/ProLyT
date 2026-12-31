@@ -35,6 +35,7 @@ create table if not exists practice_blocks (
   grp text not null default 'all' check (grp ~ '^[a-z0-9_]{2,20}$'),
   drills text[] not null default '{}' check (cardinality(drills) <= 12),
   focus text check (focus is null or length(focus) <= 200),
+  with_prev boolean not null default false, -- runs at the same time as the block above (position stations)
   unique (plan_id, ord)
 );
 
@@ -79,10 +80,10 @@ begin
   end if;
   delete from practice_blocks where plan_id = v;
   for b in select * from jsonb_array_elements(p_blocks) loop
-    insert into practice_blocks (plan_id, org_id, ord, minutes, title, grp, drills, focus)
+    insert into practice_blocks (plan_id, org_id, ord, minutes, title, grp, drills, focus, with_prev)
     values (v, p_org, i, (b->>'minutes')::int, trim(b->>'title'), coalesce(nullif(b->>'grp', ''), 'all'),
       coalesce(array(select trim(x) from jsonb_array_elements_text(coalesce(b->'drills', '[]'::jsonb)) x where length(trim(x)) between 2 and 80), '{}'),
-      nullif(trim(coalesce(b->>'focus', '')), ''));
+      nullif(trim(coalesce(b->>'focus', '')), ''), i > 0 and coalesce((b->>'with_prev')::boolean, false));
     i := i + 1;
   end loop;
   return v;
@@ -114,8 +115,8 @@ begin
     on conflict (session_id) do update set name = excluded.name, focus = excluded.focus, updated_at = now(), published_at = now()
     returning id into v;
     delete from practice_blocks where plan_id = v;
-    insert into practice_blocks (plan_id, org_id, ord, minutes, title, grp, drills, focus)
-    select v, org_id, ord, minutes, title, grp, drills, focus from practice_blocks where plan_id = t.id;
+    insert into practice_blocks (plan_id, org_id, ord, minutes, title, grp, drills, focus, with_prev)
+    select v, org_id, ord, minutes, title, grp, drills, focus, with_prev from practice_blocks where plan_id = t.id;
     n := n + 1;
   end loop;
   return n;
@@ -402,3 +403,16 @@ revoke execute on function due_weekly(date), weekly_digest(uuid, uuid, date) fro
 grant execute on function save_practice_plan(uuid, uuid, text, text, uuid, jsonb), publish_practice_plan(uuid), apply_practice_template(uuid, uuid[]),
   delete_practice_plan(uuid), mark_out(uuid, uuid, text), undo_mark_out(uuid, uuid), lightning_hold(uuid, text),
   decide_extra_charge(uuid, text, text), set_extra_price(uuid, int), month_end_pt(timestamptz) to authenticated;
+
+-- The owner's Extra sessions screen, with each athlete's plan (athlete_plan is internal).
+create or replace function extra_charge_board(p_org uuid)
+returns table (id uuid, first text, last text, title text, starts_at timestamptz, status text, amount_cents int, note text, plan text, per_week int)
+language sql stable security definer set search_path = public as $$
+  select e.id, a.first_name, a.last_name, s.title, s.starts_at, e.status, e.amount_cents, e.note, pl.plan, pl.per_week
+  from extra_session_charges e join athletes a on a.id = e.athlete_id join sessions s on s.id = e.session_id
+  left join lateral (select * from athlete_plan(e.athlete_id, e.org_id)) pl on true
+  where e.org_id = p_org and has_perm(p_org, 'billing.manage')
+    and (e.status in ('pending', 'failed') or e.created_at > now() - interval '45 days')
+  order by (e.status in ('pending', 'failed')) desc, s.starts_at desc limit 200;
+$$;
+grant execute on function extra_charge_board(uuid) to authenticated;

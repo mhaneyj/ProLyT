@@ -21,7 +21,7 @@ export default async function EditPlan({ searchParams }: { searchParams: Promise
     const sid = plan?.session_id ?? (isId(sp.session) ? sp.session : null);
     const [session] = sid ? await q<{ id: string; title: string; starts_at: string; minutes: number }>(
       "select id, title, starts_at, (extract(epoch from ends_at - starts_at) / 60)::int minutes from sessions where id = $1 and org_id = $2", [sid, me.orgId]) : [];
-    const blocks = plan ? await q<Block>("select minutes, title, grp, drills, focus from practice_blocks where plan_id = $1 order by ord", [plan.id]) : [];
+    const blocks = plan ? await q<Block>("select minutes, title, grp, drills, focus, with_prev from practice_blocks where plan_id = $1 order by ord", [plan.id]) : [];
     return { plan, session, blocks };
   });
   if (isId(sp.plan) && !d.plan) notFound();

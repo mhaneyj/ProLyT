@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { BLOCK_GROUPS, DRILL_LIBRARY, blockTimes, type Block } from "@/lib/domain/practice";
+import { BLOCK_GROUPS, DRILL_LIBRARY, blockTimes, nightMinutes, type Block } from "@/lib/domain/practice";
 import { savePracticePlan } from "../actions";
 
 const field = "min-h-11 w-full rounded-md border border-[#333] bg-[#111] px-3 text-[16px] text-cream";
@@ -16,13 +16,13 @@ export function PlanEditor(p: Props) {
   const router = useRouter();
   const [name, setName] = useState(p.initialName);
   const [focus, setFocus] = useState(p.initialFocus);
-  const [blocks, setBlocks] = useState<Block[]>(p.initialBlocks.map((b) => ({ ...b, focus: b.focus ?? "" })));
+  const [blocks, setBlocks] = useState<Block[]>(p.initialBlocks.map((b) => ({ ...b, focus: b.focus ?? "", with_prev: Boolean(b.with_prev) })));
   const [msg, setMsg] = useState<{ ok?: string; error?: string }>({});
   const [pending, start] = useTransition();
   const [planId, setPlanId] = useState(p.planId);
 
-  const total = blocks.reduce((t, b) => t + (Number(b.minutes) || 0), 0);
-  const times = useMemo(() => (p.startsAt ? blockTimes(p.startsAt, blocks.map((b) => ({ minutes: Number(b.minutes) || 0 }))) : null), [p.startsAt, blocks]);
+  const total = nightMinutes(blocks.map((b) => ({ minutes: Number(b.minutes) || 0, with_prev: b.with_prev })));
+  const times = useMemo(() => (p.startsAt ? blockTimes(p.startsAt, blocks.map((b) => ({ minutes: Number(b.minutes) || 0, with_prev: b.with_prev }))) : null), [p.startsAt, blocks]);
   const set = (i: number, patch: Partial<Block>) => setBlocks((bs) => bs.map((b, j) => (j === i ? { ...b, ...patch } : b)));
   const move = (i: number, d: -1 | 1) => setBlocks((bs) => { const n = [...bs]; const j = i + d; if (j < 0 || j >= n.length) return bs; [n[i], n[j]] = [n[j], n[i]]; return n; });
   const remove = (i: number) => setBlocks((bs) => bs.filter((_, j) => j !== i));
@@ -32,7 +32,7 @@ export function PlanEditor(p: Props) {
     setMsg({});
     const r = await savePracticePlan({
       plan: mode === "template" ? null : planId, session: p.sessionId, name, focus: focus.trim() || null, mode,
-      blocks: blocks.map((b) => ({ minutes: Number(b.minutes), title: b.title, grp: b.grp, drills: b.drills, focus: (b.focus ?? "").trim() || null })),
+      blocks: blocks.map((b, i) => ({ minutes: Number(b.minutes), title: b.title, grp: b.grp, drills: b.drills, focus: (b.focus ?? "").trim() || null, with_prev: i > 0 && Boolean(b.with_prev) })),
     });
     setMsg(r);
     if (r.id && mode !== "template") setPlanId(r.id);
@@ -67,6 +67,12 @@ export function PlanEditor(p: Props) {
                 <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted">min</span>
               </label>
             </div>
+            {i > 0 ? (
+              <label className="flex min-h-11 items-center gap-3 text-sm">
+                <input type="checkbox" checked={Boolean(b.with_prev)} onChange={(e) => set(i, { with_prev: e.target.checked })} className="h-5 w-5 accent-[var(--color-gold)]" />
+                <span>Same time as the block above <span className="text-muted">(stations)</span></span>
+              </label>
+            ) : null}
             <label className="text-xs text-soft">Who it&apos;s for
               <select value={b.grp} onChange={(e) => set(i, { grp: e.target.value })} className={`${field} mt-1`}>
                 {Object.entries(BLOCK_GROUPS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}

@@ -23,6 +23,7 @@ const planSchema = z.object({
     grp: z.string().refine(isBlockGroup, "Pick who each block is for"),
     drills: z.array(z.string().trim().min(2).max(80)).max(12),
     focus: z.string().trim().max(200).nullable(),
+    with_prev: z.boolean(),
   })).min(1, "Add at least one block").max(30),
 });
 

@@ -26,7 +26,7 @@ export default async function PracticePlans({ searchParams }: { searchParams: Pr
       where s.org_id = $1 and s.kind = 'group' and s.ends_at > now() and s.starts_at < now() + interval '35 days' and s.canceled_at is null
       order by s.starts_at`, [me.orgId]),
     templates: await q<Tpl>(`
-      select p.id, p.name, count(b.id)::int blocks, coalesce(sum(b.minutes), 0)::int minutes
+      select p.id, p.name, count(b.id)::int blocks, coalesce(sum(b.minutes) filter (where not b.with_prev), 0)::int minutes
       from practice_plans p left join practice_blocks b on b.plan_id = p.id
       where p.org_id = $1 and p.template group by p.id order by p.name`, [me.orgId]),
   }));
@@ -52,7 +52,7 @@ export default async function PracticePlans({ searchParams }: { searchParams: Pr
       {templates.length === 0 ? <Empty title="No templates yet">Start with your standard Tuesday night.</Empty> : templates.map((t) => (
         <Card key={t.id} className="flex flex-col gap-3">
           <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0"><div className="font-semibold">{t.name}</div><div className="text-xs text-soft">{t.blocks} blocks · {t.minutes} min</div></div>
+            <div className="min-w-0"><div className="font-semibold">{t.name}</div><div className="text-xs text-soft">{t.blocks} blocks</div></div>
             <Link href={`/owner/practice/edit?plan=${t.id}`} className="flex min-h-11 flex-none items-center text-sm font-semibold text-gold">Edit</Link>
           </div>
           {sessions.length ? (

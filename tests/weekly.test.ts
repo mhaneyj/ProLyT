@@ -26,3 +26,15 @@ describe("weekly email lines", () => {
     expect(weeklyLines({ ...base, results: [{ metric: "nope", value: 1, prior_min: 2, prior_max: 2 }] }, "X").pbs).toHaveLength(0);
   });
 });
+
+import { blockTimes, nightMinutes, STARTER_BLOCKS } from "@/lib/domain/practice";
+describe("practice block times", () => {
+  it("stations run together and the night moves on after the longest", () => {
+    const b = [{ minutes: 10 }, { minutes: 40 }, { minutes: 30, with_prev: true }, { minutes: 20 }];
+    expect(nightMinutes(b)).toBe(70);
+    const t = blockTimes("2027-01-06T01:00:00Z", b); // 5:00 PM Pacific
+    expect(t.map((x) => x.from)).toEqual(["5:00 PM", "5:10 PM", "5:10 PM", "5:50 PM"]);
+    expect(t[2].to).toBe("5:40 PM");
+  });
+  it("the starter night fits a 5 to 7 practice", () => expect(nightMinutes(STARTER_BLOCKS)).toBe(120));
+});

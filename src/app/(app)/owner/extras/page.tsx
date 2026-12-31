@@ -21,12 +21,7 @@ export default async function Extras({ searchParams }: { searchParams: Promise<{
   const me = await requireMe();
   if (!me.orgId || !me.perms.includes("billing.manage") || !me.features.extra_charges) notFound();
   const { rows, price } = await asUser(me.id, async (q) => ({
-    rows: await q<Row>(`
-      select e.id, a.first_name first, a.last_name last, s.title, s.starts_at, e.status, e.amount_cents, e.note, pl.plan, pl.per_week
-      from extra_session_charges e join athletes a on a.id = e.athlete_id join sessions s on s.id = e.session_id
-      cross join lateral (select * from athlete_plan(e.athlete_id, e.org_id)) pl
-      where e.org_id = $1 and (e.status in ('pending', 'failed') or e.created_at > now() - interval '45 days')
-      order by (e.status in ('pending', 'failed')) desc, s.starts_at desc limit 200`, [me.orgId]),
+    rows: await q<Row>("select * from extra_charge_board($1)", [me.orgId]),
     price: (await q<{ c: number | null }>("select extra_price_cents c from orgs where id = $1", [me.orgId]))[0]?.c ?? null,
   }));
   const open = rows.filter((r) => r.status === "pending" || r.status === "failed");

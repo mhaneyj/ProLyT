@@ -16,7 +16,7 @@ import { DebriefEntry } from "./debrief-entry";
 export const metadata = { title: "Session" };
 
 type R = { id: string; first_name: string; last_name: string; position: string | null; birth_date: string; status: string | null; allergies: string | null; conditions: string | null; is_new: boolean; focus: string | null; out: boolean; out_reason: string | null };
-type PB = { minutes: number; title: string; grp: string; drills: string[]; focus: string | null };
+type PB = { minutes: number; title: string; grp: string; drills: string[]; focus: string | null; with_prev: boolean };
 
 export default async function SessionPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; mode?: string }> }) {
   const { id } = await params;
@@ -49,7 +49,7 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
     // Tonight's plan (coaches see it once published; the head coach sees drafts too) and the positions this coach claimed.
     const [plan] = await q<{ id: string; name: string; focus: string | null; published: boolean }>(
       "select id, name, focus, published_at is not null published from practice_plans where session_id = $1", [id]);
-    const blocks = plan ? await q<PB>("select minutes, title, grp, drills, focus from practice_blocks where plan_id = $1 order by ord", [plan.id]) : [];
+    const blocks = plan ? await q<PB>("select minutes, title, grp, drills, focus, with_prev from practice_blocks where plan_id = $1 order by ord", [plan.id]) : [];
     const myPos = (await q<{ pos: string }>("select sl.pos from session_coach_claims c join session_coach_slots sl on sl.id = c.slot_id where c.session_id = $1 and c.coach_id = $2", [id, me.id])).map((r) => r.pos);
     return { s, roster, results, others, plan, blocks, myPos };
   });
@@ -147,7 +147,7 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
                       <span className="font-semibold">{b.title}{mine ? <span className="ml-2 rounded-full bg-gold px-2 py-0.5 text-[11px] font-bold text-on-gold">You</span> : null}</span>
                       <span className="tabular flex-none text-xs text-soft">{times[i].from}–{times[i].to}</span>
                     </div>
-                    <div className="text-xs text-muted">{groupLabel(b.grp)} · {b.minutes} min</div>
+                    <div className="text-xs text-muted">{groupLabel(b.grp)} · {b.minutes} min{b.with_prev ? " · same time as above" : ""}</div>
                     {b.drills.length ? <div className="mt-1 text-[13px] text-soft">{b.drills.join(" · ")}</div> : null}
                     {b.focus ? <div className="mt-1 text-[13px]"><span className="font-semibold">Coaching point:</span> {b.focus}</div> : null}
                   </li>
