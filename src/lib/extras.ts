@@ -66,7 +66,7 @@ export async function chargeExtra(chargeId: string, byUser: string): Promise<Cha
     // One payment per extra session, ever. It's saved before it's confirmed, so a retry (after a decline, or after a
     // hiccup recording the result) reuses it and can never charge the family twice.
     let pi = c.intent ? await stripe().paymentIntents.retrieve(c.intent, {}, opts) : await stripe().paymentIntents.create({
-      amount: totalCents, currency: "usd", customer, payment_method: pm, off_session: true,
+      amount: totalCents, currency: "usd", customer, payment_method: pm, // confirmed below with off_session (Stripe only accepts off_session when confirming)
       description: `${c.program} · extra session · ${c.first} · ${c.title}`,
       metadata: { extra_charge_id: c.id, org_id: c.org_id, athlete_id: c.athlete_id },
       application_fee_amount: feeCents,
