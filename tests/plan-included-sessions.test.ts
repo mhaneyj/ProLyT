@@ -41,7 +41,7 @@ describe("a session included in a plan", () => {
   });
   it("a paid session with no plan is unchanged", async () => {
     await post(null);
-    const id = (await db.query<{ id: string }>("select id from sessions where plan_id is null")).rows[0].id;
+    const id = (await db.query<{ id: string }>("select id from sessions where plan_id is null and title = 'Lem Training Class'")).rows[0].id;
     await expect(as(db, PARENT, () => db.query("select book_session($1,$2)", [id, on]))).rejects.toThrow(/Paid sessions are booked by your coach/);
   });
   it("only a plan from the same program can be attached", async () => {
