@@ -1470,8 +1470,9 @@ describe("operations", () => {
     expect((await as(db, PARENT_B, () => db.query<{ r: unknown }>("select monthly_report($1, $2::date) r", [jordan, month]))).rows[0].r).toBeNull();
     await expect(as(db, PARENT_A, () => db.query("select * from due_reports(current_date)"))).rejects.toThrow(/permission/);
     // The program's billing start is still ahead, so it hasn't launched: no report yet.
-    expect((await db.query("select 1 from due_reports($1::date) where athlete_id = $2", [month, jordan])).rows).toHaveLength(0);
     const startedOn = (await db.query<{ d: string | null }>("select billing_starts_on::text d from orgs where id = $1", [ORG])).rows[0].d;
+    await db.query("update orgs set billing_starts_on = current_date + 90 where id = $1", [ORG]);
+    expect((await db.query("select 1 from due_reports($1::date) where athlete_id = $2", [month, jordan])).rows).toHaveLength(0);
     await db.query("update orgs set billing_starts_on = null where id = $1", [ORG]);
     expect((await db.query("select 1 from due_reports($1::date) where athlete_id = $2", [month, jordan])).rows).toHaveLength(1);
     await db.query("update orgs set billing_starts_on = $2 where id = $1", [ORG, startedOn]);
