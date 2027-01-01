@@ -6,7 +6,7 @@ import { lastMonth, reportLines, type MonthReport } from "./report";
 import { programOrigin } from "./invite";
 import { pushTo } from "./push";
 
-type Due = { kind: "reminder" | "comeback" | "plan_left" | "challenges" | "missed"; org_id: string; athlete_id: string; ref: string; detail: Record<string, unknown> };
+type Due = { kind: "reminder" | "plan_left" | "challenges" | "missed"; org_id: string; athlete_id: string; ref: string; detail: Record<string, unknown> };
 type Who = { user_id: string; email: string; has_push: boolean; slug: string; custom_domain: string | null; org_name: string };
 
 const time = (iso: string) => new Date(iso).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" });
@@ -17,8 +17,6 @@ export function nudgeCopy(d: Due, program: string) {
   switch (d.kind) {
     case "reminder":
       return { title: `${x.first} has training tomorrow`, body: `${x.title} · ${time(x.starts_at)}${x.location ? ` · ${x.location}` : ""}`, url: "/schedule", cta: "See the schedule", email: true };
-    case "comeback":
-      return { title: `We miss ${x.first} at ${program}`, body: `${x.plan}${x.per_week ? ` includes ${x.per_week} session${x.per_week === 1 ? "" : "s"} a week` : " is active"}. Book one this week and keep ${x.first}'s card moving.`, url: "/schedule", cta: "Book a session", email: true };
     case "missed":
       return { title: `We missed ${x.first} at ${x.title}`, body: "Life happens. Pick another session this week and keep the momentum going.", url: "/schedule", cta: "Rebook", email: true };
     case "plan_left":
