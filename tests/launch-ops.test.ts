@@ -284,3 +284,19 @@ describe("email all families", () => {
     await expect(as(db, OWNER, () => db.query("select finish_program_email(gen_random_uuid(), 1)"))).rejects.toThrow();
   });
 });
+
+describe("Game-Fit winter schedule", () => {
+  it("Wednesdays from Jan 6 at Bayside (Lem's class plan), Tue/Thu from Jan 12 at Sierra College, no doubles", async () => {
+    const d2 = await makeDb();
+    const rows = (await d2.query<{ day: string; t: string; loc: string; title: string }>(`
+      select to_char(s.starts_at at time zone 'America/Los_Angeles', 'Dy') "day", to_char(s.starts_at at time zone 'America/Los_Angeles', 'YYYY-MM-DD HH24:MI') t,
+        s.location loc, s.title from sessions s join orgs o on o.id = s.org_id
+      where o.slug = 'gamefit-loomis' and s.title in ('Coach Lem''s class', 'Team training') order by s.starts_at`)).rows;
+    expect(rows[0]).toEqual({ day: "Wed", t: "2027-01-06 15:30", loc: "Bayside Church, Granite Bay", title: "Coach Lem's class" });
+    expect(rows.find((r) => r.title === "Team training")).toMatchObject({ day: "Tue", t: "2027-01-12 17:00", loc: "Sierra College football field" });
+    expect(rows.filter((r) => r.title === "Coach Lem's class")).toHaveLength(13);
+    expect(rows.filter((r) => r.title === "Team training")).toHaveLength(23);
+    expect(rows.filter((r) => r.title === "Team training").every((r) => r.day === "Tue" || r.day === "Thu")).toBe(true);
+    expect(new Set(rows.map((r) => r.t)).size).toBe(rows.length);
+  });
+});
