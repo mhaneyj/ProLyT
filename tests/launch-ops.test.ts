@@ -274,8 +274,9 @@ describe("email all families", () => {
     await expect(as(db, COACH, () => db.query("select * from begin_program_email($1, gen_random_uuid(), 'Hello families', 'A message long enough.', '{}')", [ORG]))).rejects.toThrow(/Only the program owner/);
     expect((await as(db, PARENT, () => db.query("select * from email_audience($1)", [ORG]))).rows.length).toBe(0);
     const aud = (await as(db, OWNER, () => db.query<{ athlete_id: string; emails: string[] }>("select * from email_audience($1)", [ORG]))).rows;
-    const jake = aud.find((r) => r.athlete_id === kid)!;
+    const jake = aud.find((r) => r.athlete_id === kid)! as { athlete_id: string; emails: string[]; plan: string };
     expect(jake.emails.length).toBeGreaterThan(0);
+    expect(jake.plan).toBe("Development"); // shown so the owner can send by plan
     const token = "11111111-1111-1111-1111-111111111111";
     const sent = (await as(db, OWNER, () => db.query<{ email: string }>("select * from begin_program_email($1, $2, 'Season kickoff', 'Our season starts January 6.', $3::uuid[])", [ORG, token, [kid, kid]]))).rows;
     expect(sent.map((r) => r.email).sort()).toEqual([...jake.emails].sort());
