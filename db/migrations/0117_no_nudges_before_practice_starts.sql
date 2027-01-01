@@ -1,11 +1,18 @@
--- Families got "We miss <athlete>" before Game-Fit Loomis had held a single practice. The comeback message now goes
--- only when the program's training has started (its start date has passed) and there was a real practice in the last
--- 14 days that the athlete didn't come to. The Thursday "sessions left this week" note also waits for the start date. Reminders for booked sessions still go.
+-- Families got "We miss <athlete>" before Game-Fit Loomis had held a single practice. The comeback message now waits
+-- until two weeks after training starts (the start date, or the first group session), and then goes only when there was
+-- a real practice in the last 14 days that the athlete didn't come to. The Thursday "sessions left this week" note also waits for the start date. Reminders for booked sessions still go.
 create or replace function due_nudges(p_now timestamptz default now())
 returns table (kind text, org_id uuid, athlete_id uuid, ref text, detail jsonb)
 language sql stable security definer set search_path = public as $$
-  with o as (select id, name, coalesce(billing_starts_on, date '2000-01-01') <= (p_now at time zone 'America/Los_Angeles')::date started
-             from orgs where autopilot),
+  with o as (
+    select x.id, x.name,
+      -- Training has started: the program's start date has passed (or it has no start date).
+      coalesce(x.billing_starts_on, date '2000-01-01') <= (p_now at time zone 'America/Los_Angeles')::date started,
+      -- "We miss you" also waits two weeks past the first practice (the start date, or the first group session).
+      coalesce(coalesce(x.billing_starts_on, (select min(s.starts_at at time zone 'America/Los_Angeles')::date from sessions s
+                 where s.org_id = x.id and s.kind = 'group' and s.canceled_at is null)) + 14
+               <= (p_now at time zone 'America/Los_Angeles')::date, false) settled
+    from orgs x where x.autopilot),
   pt as (select (p_now at time zone 'America/Los_Angeles') t, week_start(p_now) wk,
     extract(isodow from p_now at time zone 'America/Los_Angeles')::int dow)
   -- Tomorrow's booked sessions.
@@ -22,7 +29,7 @@ language sql stable security definer set search_path = public as $$
   from (select distinct on (mm.athlete_id, pl.org_id) mm.athlete_id, pl.org_id, mm.plan_id, mm.status, mm.created_at
         from memberships mm join plans pl on pl.id = mm.plan_id order by mm.athlete_id, pl.org_id, mm.created_at desc) m
   join plans p on p.id = m.plan_id join o on o.id = m.org_id join athletes a on a.id = m.athlete_id, pt
-  where o.started and m.status in ('active', 'pending') and m.created_at < p_now - interval '14 days'
+  where o.settled and m.status in ('active', 'pending') and m.created_at < p_now - interval '14 days'
     and not exists (select 1 from attendance at join sessions s on s.id = at.session_id
                     where at.athlete_id = m.athlete_id and s.org_id = m.org_id and at.status = 'present' and s.starts_at > p_now - interval '14 days')
     and not exists (select 1 from session_athletes sa join sessions s on s.id = sa.session_id

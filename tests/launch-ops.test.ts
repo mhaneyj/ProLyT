@@ -236,9 +236,13 @@ describe("automatic messages wait for real practices", () => {
     // June 2020: joined a month ago, but the program hasn't held a practice yet. Nothing to miss.
     const at = "2020-06-01T00:00:00Z";
     expect((await db.query("select 1 from due_nudges($1::timestamptz) where kind = 'comeback' and athlete_id = $2", [at, k])).rows.length).toBe(0);
-    // A real practice they skipped: now it's due.
+    // The first practice was 3 days ago: still inside the two-week buffer after launch.
     await db.query(`insert into sessions (org_id, kind, program, title, starts_at, ends_at) values ($1,'group','training','Past practice', $2::timestamptz - interval '3 days', $2::timestamptz - interval '3 days' + interval '2 hours')`, [ORG, at]);
-    expect((await db.query("select 1 from due_nudges($1::timestamptz) where kind = 'comeback' and athlete_id = $2", [at, k])).rows.length).toBe(1);
+    expect((await db.query("select 1 from due_nudges($1::timestamptz) where kind = 'comeback' and athlete_id = $2", [at, k])).rows.length).toBe(0);
+    // Two weeks after the first practice, with a practice they skipped in the last 14 days: now it's due.
+    const later = "2020-06-15T00:00:00Z";
+    await db.query(`insert into sessions (org_id, kind, program, title, starts_at, ends_at) values ($1,'group','training','Skipped practice', $2::timestamptz - interval '2 days', $2::timestamptz - interval '2 days' + interval '2 hours')`, [ORG, later]);
+    expect((await db.query("select 1 from due_nudges($1::timestamptz) where kind = 'comeback' and athlete_id = $2", [later, k])).rows.length).toBe(1);
     // Start date still ahead: no "we miss you".
     await db.query("update orgs set billing_starts_on = '2027-01-05' where id = $1", [ORG]);
     expect((await db.query("select 1 from due_nudges($1::timestamptz) where kind in ('comeback', 'plan_left') and org_id = $2", [at, ORG])).rows.length).toBe(0);
