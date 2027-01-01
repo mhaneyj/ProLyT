@@ -297,6 +297,9 @@ describe("Game-Fit winter schedule", () => {
     expect(rows.filter((r) => r.title === "Coach Lem's class")).toHaveLength(13);
     expect(rows.filter((r) => r.title === "Team training")).toHaveLength(23);
     expect(rows.filter((r) => r.title === "Team training").every((r) => r.day === "Tue" || r.day === "Thu")).toBe(true);
+    const len = (await d2.query<{ m: number }>(`select distinct (extract(epoch from s.ends_at - s.starts_at) / 60)::int m from sessions s join orgs o on o.id = s.org_id
+      where o.slug = 'gamefit-loomis' and s.title = 'Team training'`)).rows.map((r) => r.m);
+    expect(len).toEqual([90]); // 5:00-6:30; 7v7 players stay until 7:00
     expect(new Set(rows.map((r) => r.t)).size).toBe(rows.length);
   });
 });
