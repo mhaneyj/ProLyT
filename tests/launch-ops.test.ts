@@ -300,3 +300,26 @@ describe("Game-Fit winter schedule", () => {
     expect(new Set(rows.map((r) => r.t)).size).toBe(rows.length);
   });
 });
+
+describe("editing sessions and the January camp", () => {
+  it("monthly camp: last Sundays Jan-Jun, 3-5 at Sierra College, January free, then $50", async () => {
+    const d2 = await makeDb();
+    const c = (await d2.query<{ t: string; loc: string; price: number | null }>(`select to_char(s.starts_at at time zone 'America/Los_Angeles', 'YYYY-MM-DD HH24:MI') t, s.location loc, s.price_cents price
+      from sessions s join orgs o on o.id = s.org_id where o.slug = 'gamefit-loomis' and s.kind = 'camp' and s.title = 'Game-Fit Loomis Camp' order by s.starts_at`)).rows;
+    expect(c.map((x) => x.t)).toEqual(["2027-01-31 15:00", "2027-02-28 15:00", "2027-03-28 15:00", "2027-04-25 15:00", "2027-05-30 15:00", "2027-06-27 15:00"]);
+    expect(c.every((x) => x.loc === "Sierra College football field")).toBe(true);
+    expect(c.map((x) => x.price)).toEqual([null, 5000, 5000, 5000, 5000, 5000]);
+  });
+  it("owner moves one session or the rest of a series; coaches and parents can't", async () => {
+    const a = await mk(1, "Series"), b = await mk(1 + 7, "Series"), c = await mk(1 + 14, "Series");
+    const when = (id: string) => db.query<{ t: string; len: number }>(`select to_char(starts_at at time zone 'America/Los_Angeles', 'HH24:MI') t, (extract(epoch from ends_at - starts_at) / 60)::int len from sessions where id = $1`, [id]).then((r) => r.rows[0]);
+    const newStart = (await db.query<{ t: string }>("select (starts_at + interval '30 minutes')::text t from sessions where id = $1", [b])).rows[0].t;
+    await expect(as(db, COACH, () => db.query("select * from update_session($1, $2::timestamptz, 90, 'Field 2', 'Series', null, null, false)", [b, newStart]))).rejects.toThrow(/Only the program owner/);
+    await expect(as(db, PARENT, () => db.query("select * from update_session($1, $2::timestamptz, 90, 'Field 2', 'Series', null, null, false)", [b, newStart]))).rejects.toThrow(/Only the program owner/);
+    const r = await as(db, OWNER, () => db.query("select * from update_session($1, $2::timestamptz, 90, 'Field 2', 'Series', null, null, true)", [b, newStart]));
+    expect(r.rows.length).toBe(2); // this one and the next
+    expect(await when(a)).toEqual({ t: "17:00", len: 120 }); // earlier one untouched
+    expect(await when(b)).toEqual({ t: "17:30", len: 90 });
+    expect(await when(c)).toEqual({ t: "17:30", len: 90 });
+  });
+});
