@@ -323,3 +323,18 @@ describe("editing sessions and the January camp", () => {
     expect(await when(c)).toEqual({ t: "17:30", len: 90 });
   });
 });
+
+describe("Game-Fit coach slots", () => {
+  it("Tue/Thu practices get position and 7v7 slots, camps get position slots, Lem's class gets none", async () => {
+    const d2 = await makeDb();
+    const rows = (await d2.query<{ title: string; n: number; total: number }>(`
+      select s.title, count(sl.id)::int n, coalesce(sum(sl.needed), 0)::int total from sessions s join orgs o on o.id = s.org_id and o.slug = 'gamefit-loomis'
+      left join session_coach_slots sl on sl.session_id = s.id
+      where s.title in ('Team training', 'Game-Fit Loomis Camp', 'Coach Lem''s class') and s.starts_at > now()
+      group by s.id, s.title`)).rows;
+    const by = (t: string) => rows.filter((r) => r.title === t);
+    expect(by("Team training").every((r) => r.n === 7 && r.total === 14)).toBe(true);
+    expect(by("Game-Fit Loomis Camp").every((r) => r.n === 4 && r.total === 8)).toBe(true);
+    expect(by("Coach Lem's class").every((r) => r.n === 0)).toBe(true);
+  });
+});
