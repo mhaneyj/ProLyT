@@ -12,7 +12,7 @@ export const metadata = { title: "Schedule" };
 type S = {
   id: string; org_id: string; title: string; starts_at: string; ends_at: string; location: string | null;
   coach: string | null; price_cents: number | null; spots: number | null; booked: string[]; kind: string; week: string; plan_name: string | null; covered: string[];
-  outs: string[]; canceled: boolean; hold: string | null;
+  outs: string[]; canceled: boolean; hold: string | null; min_age: number | null;
 };
 type Use = { athlete_id: string; org_id: string; week: string; plan: string; per_week: number | null; booked: number; plan_limit: "allow" | "block" | "charge"; extra_price_cents: number | null };
 type Kid = { id: string; first_name: string; org_id: string };
@@ -33,7 +33,7 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
                   where m.plan_id = s.plan_id and m.status = 'active'), '{}') covered,
         coalesce((select array_agg(o.athlete_id::text) from session_outs o join guardians g on g.athlete_id = o.athlete_id and g.user_id = $1
                   where o.session_id = s.id), '{}') outs,
-        s.canceled_at is not null canceled, s.hold_state hold
+        s.canceled_at is not null canceled, s.hold_state hold, s.min_age
       from sessions s left join profiles p on p.id = s.coach_id
       where s.starts_at > now() - interval '2 hours' and s.starts_at < now() + interval '21 days'
         and (s.org_id in (select my_org_ids()) or exists (select 1 from session_athletes x where x.session_id = s.id and x.athlete_id in (select my_athlete_ids())))
@@ -152,7 +152,7 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
                     <div className="mt-1 text-xs text-muted">to {time(s.ends_at)}</div>
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="font-semibold">{s.title}{s.canceled ? <span className="ml-2 text-sm font-semibold text-bad">Called off</span> : s.hold === "hold" ? <span className="ml-2 text-sm font-semibold text-warn">⚡ Lightning hold</span> : null}</div>
+                    <div className="font-semibold">{s.title}{s.canceled ? <span className="ml-2 text-sm font-semibold text-bad">Called off</span> : s.hold === "hold" ? <span className="ml-2 text-sm font-semibold text-warn">⚡ Lightning hold</span> : null}{s.min_age ? <span className="ml-2 text-xs font-semibold text-soft">Ages {s.min_age}+</span> : null}</div>
                     <div className="text-sm text-muted">{[s.coach, s.location].filter(Boolean).join(" · ")}</div>
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                       {paid ? <Pill>{money(s.price_cents!)}</Pill> : null}
