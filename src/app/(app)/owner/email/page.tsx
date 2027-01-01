@@ -11,7 +11,7 @@ export default async function EmailFamilies() {
   const me = await requireMe();
   if (!me.orgId || !me.perms.includes("billing.manage")) notFound();
   const { families, recent, program } = await asUser(me.id, async (q) => ({
-    families: await q<{ athlete_id: string; first_name: string; last_name: string; grad_year: number | null; emails: string[] }>(
+    families: await q<{ athlete_id: string; first_name: string; last_name: string; grad_year: number | null; plan: string | null; emails: string[] }>(
       "select * from email_audience($1)", [me.orgId]),
     recent: await q<{ subject: string; recipients: number; delivered: number | null; created_at: string }>(
       "select subject, recipients, delivered, created_at from program_emails where org_id = $1 order by created_at desc limit 5", [me.orgId]),

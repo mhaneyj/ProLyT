@@ -1421,12 +1421,11 @@ describe("autopilot", () => {
 
     const due = (await db.query<{ kind: string; athlete_id: string; ref: string }>("select kind, athlete_id, ref from due_nudges()")).rows;
     expect(due).toContainEqual(expect.objectContaining({ kind: "reminder", athlete_id: jordan, ref: tomorrow }));
-    const back = due.find((d) => d.kind === "comeback" && d.athlete_id === kid)!;
-    expect(back).toBeTruthy();
-    expect(due.find((d) => d.kind === "comeback" && d.athlete_id === jordan)).toBeUndefined(); // Jordan is coming
+    // Not booking isn't "missing": Quinn never booked, so there's no "we miss you".
+    expect(due.find((d) => (d.kind as string) === "comeback")).toBeUndefined();
 
-    const claim = () => db.query<{ user_id: string; email: string }>("select user_id, email from claim_nudge('comeback', $1, $2, $3, '{}')", [ORG, kid, back.ref]);
-    expect((await claim()).rows.map((r) => r.user_id)).toEqual([PARENT_A]);
+    const claim = () => db.query<{ user_id: string; email: string }>("select user_id, email from claim_nudge('reminder', $1, $2, $3, '{}')", [ORG, jordan, tomorrow]);
+    expect((await claim()).rows.length).toBeGreaterThan(0);
     expect((await claim()).rows).toEqual([]); // second run sends nothing
 
     // A Thursday with plan sessions unused and open spots left: plan_left.
@@ -1440,7 +1439,7 @@ describe("autopilot", () => {
     expect((await db.query("select 1 from due_nudges($1::timestamptz) where kind = 'challenges' and athlete_id = $2", [mon, kid])).rows).toHaveLength(1);
 
     // Owner sees what was sent; families and other programs don't; nobody but the server can run it.
-    expect((await as(db, OWNER, () => db.query<{ kind: string; n: number }>("select kind, n from program_nudges($1)", [ORG]))).rows).toContainEqual({ kind: "comeback", n: 1 });
+    expect((await as(db, OWNER, () => db.query<{ kind: string; n: number }>("select kind, n from program_nudges($1)", [ORG]))).rows).toContainEqual({ kind: "reminder", n: 1 });
     expect((await as(db, PARENT_A, () => db.query("select * from program_nudges($1)", [ORG]))).rows).toEqual([]);
     expect((await as(db, PARENT_A, () => db.query("select * from nudges"))).rows).toEqual([]);
     await expect(as(db, PARENT_A, () => db.query("select * from due_nudges()"))).rejects.toThrow(/permission/);
@@ -1794,15 +1793,25 @@ describe("waitlist", () => {
     expect((await db.query<{ athlete_id: string }>("select athlete_id from waitlist_next($1)", [s])).rows).toEqual([]); // c expired, nobody left
     expect((await db.query<{ status: string }>("select status from session_waitlist where athlete_id = $1 and session_id = $2", [c, s])).rows[0].status).toBe("expired");
   });
-  it("sends a missed-session nudge only for a marked absence, once", async () => {
+  it("sends 'we missed you' only after a booked session the coach took attendance at", async () => {
     const kid = (await db.query<{ id: string }>("insert into athletes (first_name, last_name, birth_date) values ('Mia','Miss', current_date - interval '13 years') returning id")).rows[0].id;
-    await db.query("insert into program_athletes (org_id, athlete_id) values ($1,$2) on conflict do nothing", [ORG, kid]);
+    const mate = (await db.query<{ id: string }>("insert into athletes (first_name, last_name, birth_date) values ('Tea','Mate', current_date - interval '13 years') returning id")).rows[0].id;
+    for (const a of [kid, mate]) await db.query("insert into program_athletes (org_id, athlete_id) values ($1,$2) on conflict do nothing", [ORG, a]);
     await db.query("update orgs set autopilot = true where id = $1", [ORG]);
-    const s = (await db.query<{ id: string }>("insert into sessions (org_id, kind, program, title, starts_at, ends_at) values ($1,'group','football','Missed one', now() - interval '1 day', now() - interval '23 hours') returning id", [ORG])).rows[0].id;
-    await db.query("insert into attendance (session_id, athlete_id, status) values ($1,$2,'absent')", [s, kid]);
-    expect((await db.query("select 1 from missed_nudges() where athlete_id = $1", [kid])).rows).toHaveLength(1);
-    await db.query("update attendance set status = 'present' where session_id = $1", [s]);
-    expect((await db.query("select 1 from missed_nudges() where athlete_id = $1", [kid])).rows).toHaveLength(0); // came after all
+    const yesterday = `((now() at time zone 'America/Los_Angeles')::date - 1 + time '17:00') at time zone 'America/Los_Angeles'`;
+    const s = (await db.query<{ id: string }>(`insert into sessions (org_id, kind, program, title, starts_at, ends_at) values ($1,'group','football','Missed one', ${yesterday}, ${yesterday} + interval '1 hour') returning id`, [ORG])).rows[0].id;
+    const missed = async () => (await db.query("select 1 from missed_nudges() where athlete_id = $1", [kid])).rows.length;
+    await db.query("insert into session_athletes (session_id, athlete_id) values ($1,$2), ($1,$3)", [s, kid, mate]);
+    expect(await missed()).toBe(0); // booked, but the coach never took attendance: nothing
+    await db.query("insert into attendance (session_id, athlete_id, status) values ($1,$2,'present')", [s, mate]);
+    expect(await missed()).toBe(1); // booked, attendance taken, not checked in
+    await db.query("insert into attendance (session_id, athlete_id, status) values ($1,$2,'excused')", [s, kid]);
+    expect(await missed()).toBe(0); // excused
+    await db.query("update attendance set status = 'present' where session_id = $1 and athlete_id = $2", [s, kid]);
+    expect(await missed()).toBe(0); // came after all
+    await db.query("delete from attendance where session_id = $1 and athlete_id = $2", [s, kid]);
+    await db.query("delete from session_athletes where session_id = $1 and athlete_id = $2", [s, kid]);
+    expect(await missed()).toBe(0); // never booked: nothing
     await expect(as(db, PARENT_A, () => db.query("select * from missed_nudges()"))).rejects.toThrow(/permission/);
   });
 });

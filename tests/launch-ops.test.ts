@@ -247,10 +247,10 @@ describe("automatic messages wait for real practices", () => {
     await db.query("insert into attendance (session_id, athlete_id, status) values ($1,$2,'present')", [firstId, kid]);
     expect((await db.query<{ d: string }>("select program_launched_on($1)::text d", [ORG])).rows[0].d).toBe("2020-05-28"); // 3 days before June 1 UTC is May 28 in Pacific time
     expect((await db.query("select 1 from due_reports('2020-04-01'::date) where org_id = $1", [ORG])).rows.length).toBe(0);
-    // Two weeks after the first practice, with a practice they skipped in the last 14 days: now it's due.
+    // Two weeks after the first practice, still not booked: no "we miss you" ever goes for simply not booking.
     const later = "2020-06-15T00:00:00Z";
     await db.query(`insert into sessions (org_id, kind, program, title, starts_at, ends_at) values ($1,'group','training','Skipped practice', $2::timestamptz - interval '2 days', $2::timestamptz - interval '2 days' + interval '2 hours')`, [ORG, later]);
-    expect((await db.query("select 1 from due_nudges($1::timestamptz) where kind = 'comeback' and athlete_id = $2", [later, k])).rows.length).toBe(1);
+    expect((await db.query("select 1 from due_nudges($1::timestamptz) where kind = 'comeback' and athlete_id = $2", [later, k])).rows.length).toBe(0);
     // Start date still ahead: no "we miss you".
     await db.query("update orgs set billing_starts_on = '2027-01-05' where id = $1", [ORG]);
     expect((await db.query("select 1 from due_nudges($1::timestamptz) where kind in ('comeback', 'plan_left') and org_id = $2", [at, ORG])).rows.length).toBe(0);
@@ -274,8 +274,9 @@ describe("email all families", () => {
     await expect(as(db, COACH, () => db.query("select * from begin_program_email($1, gen_random_uuid(), 'Hello families', 'A message long enough.', '{}')", [ORG]))).rejects.toThrow(/Only the program owner/);
     expect((await as(db, PARENT, () => db.query("select * from email_audience($1)", [ORG]))).rows.length).toBe(0);
     const aud = (await as(db, OWNER, () => db.query<{ athlete_id: string; emails: string[] }>("select * from email_audience($1)", [ORG]))).rows;
-    const jake = aud.find((r) => r.athlete_id === kid)!;
+    const jake = aud.find((r) => r.athlete_id === kid)! as { athlete_id: string; emails: string[]; plan: string };
     expect(jake.emails.length).toBeGreaterThan(0);
+    expect(jake.plan).toBe("Development"); // shown so the owner can send by plan
     const token = "11111111-1111-1111-1111-111111111111";
     const sent = (await as(db, OWNER, () => db.query<{ email: string }>("select * from begin_program_email($1, $2, 'Season kickoff', 'Our season starts January 6.', $3::uuid[])", [ORG, token, [kid, kid]]))).rows;
     expect(sent.map((r) => r.email).sort()).toEqual([...jake.emails].sort());
