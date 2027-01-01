@@ -182,6 +182,11 @@ export default async function Owner() {
           <span className="mt-1 block text-xs text-soft">Add coach slots to sessions, see who claimed them, and spot open slots.</span></span>
         <span className="flex-none text-sm font-bold text-gold">Open →</span>
       </Link>}
+      {!me.perms.includes("billing.manage") ? null : <Link href="/owner/email" className="flex items-center justify-between gap-3 rounded-[14px] border border-line bg-panel p-4 hover:border-gold">
+        <span className="min-w-0"><span className="block font-semibold">Email all families</span>
+          <span className="mt-1 block text-xs text-soft">One email to every registered family. Preview it, pick who gets it, send.</span></span>
+        <span className="flex-none text-sm font-bold text-gold">Open →</span>
+      </Link>}
       {!me.features.practice_plans ? null : <Link href="/owner/practice" className="flex items-center justify-between gap-3 rounded-[14px] border border-line bg-panel p-4 hover:border-gold">
         <span className="min-w-0"><span className="block font-semibold">Practice plans</span>
           <span className="mt-1 block text-xs text-soft">Build the night in blocks. Every coach sees the schedule and their own block.</span></span>

@@ -1,5 +1,6 @@
 import "server-only";
 import { ROOT_DOMAIN } from "./site";
+import { announcementHtml } from "./announcement";
 
 /** Sends the sign-in email through Resend. Without a key (local dev), prints the link to the server log instead. */
 export async function sendSignInEmail(to: string, link: string, code: string, programName: string | null) {
@@ -196,4 +197,32 @@ export async function sendWeeklyEmail(to: string, w: { subject: string; summary:
     body: JSON.stringify({ from: sender, to, subject: w.subject, html }),
   });
   if (!res.ok) console.error("[email] weekly refused:", res.status);
+}
+
+/**
+ * One announcement to many families: one email per address (nobody sees anyone else's), through Resend's batch
+ * endpoint, 100 at a time. Returns how many Resend accepted.
+ */
+export async function sendAnnouncement(to: string[], subject: string, body: string, program: string, replyTo: string | null) {
+  const key = process.env.RESEND_API_KEY;
+  const address = (process.env.EMAIL_FROM ?? `ProLyt <signin@${ROOT_DOMAIN}>`).match(/<([^>]+)>/)?.[1] ?? `signin@${ROOT_DOMAIN}`;
+  const from = `${program.replace(/[<>"]/g, "")} <${address}>`;
+  if (!key) {
+    if (process.env.VERCEL_ENV === "production") throw new Error("Email isn't set up yet. Add RESEND_API_KEY.");
+    for (const t of to) console.log(`[announcement] ${t} → ${subject}`);
+    return to.length;
+  }
+  const html = announcementHtml(body, program);
+  let ok = 0;
+  for (let i = 0; i < to.length; i += 100) {
+    const chunk = to.slice(i, i + 100);
+    const res = await fetch("https://api.resend.com/emails/batch", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify(chunk.map((t) => ({ from, to: t, subject, html, text: body, ...(replyTo ? { reply_to: replyTo } : {}) }))),
+    });
+    if (res.ok) ok += chunk.length;
+    else console.error("[email] announcement batch refused:", res.status, await res.text().catch(() => ""));
+  }
+  return ok;
 }
