@@ -1413,6 +1413,11 @@ describe("autopilot", () => {
     await db.query("update orgs set billing_starts_on = current_date - 30 where id = $1", [ORG]);
     await db.query(`insert into sessions (org_id, kind, program, title, starts_at, ends_at, coach_id)
       values ($1,'group','speed','Missed practice', now() - interval '3 days', now() - interval '3 days' + interval '1 hour', $2)`, [ORG, COACH]);
+    // The program launched 20 days ago: a coach checked Jordan in at its first practice.
+    const first = (await db.query<{ id: string }>(`insert into sessions (org_id, kind, program, title, starts_at, ends_at, coach_id)
+      values ($1,'group','speed','First practice', now() - interval '20 days', now() - interval '20 days' + interval '1 hour', $2) returning id`, [ORG, COACH])).rows[0].id;
+    await db.query("insert into session_athletes (session_id, athlete_id) values ($1,$2)", [first, jordan]);
+    await db.query("insert into attendance (session_id, athlete_id, status) values ($1,$2,'present')", [first, jordan]);
 
     const due = (await db.query<{ kind: string; athlete_id: string; ref: string }>("select kind, athlete_id, ref from due_nudges()")).rows;
     expect(due).toContainEqual(expect.objectContaining({ kind: "reminder", athlete_id: jordan, ref: tomorrow }));
@@ -1465,7 +1470,12 @@ describe("operations", () => {
     expect(r.sessions).toBeGreaterThan(0);
     expect((await as(db, PARENT_B, () => db.query<{ r: unknown }>("select monthly_report($1, $2::date) r", [jordan, month]))).rows[0].r).toBeNull();
     await expect(as(db, PARENT_A, () => db.query("select * from due_reports(current_date)"))).rejects.toThrow(/permission/);
+    // The program's billing start is still ahead, so it hasn't launched: no report yet.
+    expect((await db.query("select 1 from due_reports($1::date) where athlete_id = $2", [month, jordan])).rows).toHaveLength(0);
+    const startedOn = (await db.query<{ d: string | null }>("select billing_starts_on::text d from orgs where id = $1", [ORG])).rows[0].d;
+    await db.query("update orgs set billing_starts_on = null where id = $1", [ORG]);
     expect((await db.query("select 1 from due_reports($1::date) where athlete_id = $2", [month, jordan])).rows).toHaveLength(1);
+    await db.query("update orgs set billing_starts_on = $2 where id = $1", [ORG, startedOn]);
   });
 
   it("tickets: anyone opens one; only they and ProLyt staff read it; staff replies set waiting, theirs reopen", async () => {

@@ -239,6 +239,14 @@ describe("automatic messages wait for real practices", () => {
     // The first practice was 3 days ago: still inside the two-week buffer after launch.
     await db.query(`insert into sessions (org_id, kind, program, title, starts_at, ends_at) values ($1,'group','training','Past practice', $2::timestamptz - interval '3 days', $2::timestamptz - interval '3 days' + interval '2 hours')`, [ORG, at]);
     expect((await db.query("select 1 from due_nudges($1::timestamptz) where kind = 'comeback' and athlete_id = $2", [at, k])).rows.length).toBe(0);
+    // No check-in anywhere yet, so the program hasn't launched: still nothing two weeks later, and no monthly report.
+    expect((await db.query("select 1 from due_nudges('2020-06-15T00:00:00Z'::timestamptz) where org_id = $1 and kind <> 'reminder'", [ORG])).rows.length).toBe(0);
+    // A coach checks someone in at that first practice: the program launched May 28 (Pacific).
+    const firstId = (await db.query<{ id: string }>("select id from sessions where title = 'Past practice'")).rows[0].id;
+    await db.query("insert into session_athletes (session_id, athlete_id) values ($1,$2) on conflict do nothing", [firstId, kid]);
+    await db.query("insert into attendance (session_id, athlete_id, status) values ($1,$2,'present')", [firstId, kid]);
+    expect((await db.query<{ d: string }>("select program_launched_on($1)::text d", [ORG])).rows[0].d).toBe("2020-05-28"); // 3 days before June 1 UTC is May 28 in Pacific time
+    expect((await db.query("select 1 from due_reports('2020-04-01'::date) where org_id = $1", [ORG])).rows.length).toBe(0);
     // Two weeks after the first practice, with a practice they skipped in the last 14 days: now it's due.
     const later = "2020-06-15T00:00:00Z";
     await db.query(`insert into sessions (org_id, kind, program, title, starts_at, ends_at) values ($1,'group','training','Skipped practice', $2::timestamptz - interval '2 days', $2::timestamptz - interval '2 days' + interval '2 hours')`, [ORG, later]);
@@ -258,5 +266,20 @@ describe("Game-Fit locations", () => {
     expect(rows.filter((r) => r.active).map(({ name, weekdays }) => ({ name, weekdays }))).toEqual([
       { name: "Sierra College football field", weekdays: [2, 4] }, { name: "Bayside Church, Granite Bay", weekdays: [3] }]);
     expect(rows.find((r) => r.name === "CrossFit Anywhere")?.active ?? false).toBe(false);
+  });
+});
+
+describe("email all families", () => {
+  it("owner only; guardians of active athletes, deduped; a repeated submit sends nothing", async () => {
+    await expect(as(db, COACH, () => db.query("select * from begin_program_email($1, gen_random_uuid(), 'Hello families', 'A message long enough.', '{}')", [ORG]))).rejects.toThrow(/Only the program owner/);
+    expect((await as(db, PARENT, () => db.query("select * from email_audience($1)", [ORG]))).rows.length).toBe(0);
+    const aud = (await as(db, OWNER, () => db.query<{ athlete_id: string; emails: string[] }>("select * from email_audience($1)", [ORG]))).rows;
+    const jake = aud.find((r) => r.athlete_id === kid)!;
+    expect(jake.emails.length).toBeGreaterThan(0);
+    const token = "11111111-1111-1111-1111-111111111111";
+    const sent = (await as(db, OWNER, () => db.query<{ email: string }>("select * from begin_program_email($1, $2, 'Season kickoff', 'Our season starts January 6.', $3::uuid[])", [ORG, token, [kid, kid]]))).rows;
+    expect(sent.map((r) => r.email).sort()).toEqual([...jake.emails].sort());
+    expect((await as(db, OWNER, () => db.query("select * from begin_program_email($1, $2, 'Season kickoff', 'Our season starts January 6.', $3::uuid[])", [ORG, token, [kid]]))).rows.length).toBe(0);
+    await expect(as(db, OWNER, () => db.query("select finish_program_email(gen_random_uuid(), 1)"))).rejects.toThrow();
   });
 });
