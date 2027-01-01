@@ -1408,6 +1408,11 @@ describe("autopilot", () => {
       values ($1,'group','speed','Reminder test', ((now() at time zone 'America/Los_Angeles')::date + 1 + time '17:00') at time zone 'America/Los_Angeles',
         ((now() at time zone 'America/Los_Angeles')::date + 1 + time '18:00') at time zone 'America/Los_Angeles', $2) returning id`, [ORG, COACH])).rows[0].id;
     await db.query("insert into session_athletes (session_id, athlete_id) values ($1,$2)", [tomorrow, jordan]);
+    // Training has started, and there was a practice Quinn could have come to ("we miss you" needs both).
+    const startedOn = (await db.query<{ d: string | null }>("select billing_starts_on::text d from orgs where id = $1", [ORG])).rows[0].d;
+    await db.query("update orgs set billing_starts_on = current_date - 30 where id = $1", [ORG]);
+    await db.query(`insert into sessions (org_id, kind, program, title, starts_at, ends_at, coach_id)
+      values ($1,'group','speed','Missed practice', now() - interval '3 days', now() - interval '3 days' + interval '1 hour', $2)`, [ORG, COACH]);
 
     const due = (await db.query<{ kind: string; athlete_id: string; ref: string }>("select kind, athlete_id, ref from due_nudges()")).rows;
     expect(due).toContainEqual(expect.objectContaining({ kind: "reminder", athlete_id: jordan, ref: tomorrow }));
@@ -1436,6 +1441,7 @@ describe("autopilot", () => {
     await expect(as(db, PARENT_A, () => db.query("select * from due_nudges()"))).rejects.toThrow(/permission/);
     await expect(as(db, OWNER, () => db.query("select * from claim_nudge('comeback', $1, $2, 'x', '{}')", [ORG, kid]))).rejects.toThrow(/permission/);
     await expect(as(db, PARENT_A, () => db.query("select set_autopilot($1, false)", [ORG]))).rejects.toThrow(/owner/);
+    await db.query("update orgs set billing_starts_on = $2 where id = $1", [ORG, startedOn]);
     await as(db, OWNER, () => db.query("select set_autopilot($1, false)", [ORG]));
     expect((await db.query("select 1 from due_nudges() where org_id = $1", [ORG])).rows).toEqual([]);
     await as(db, OWNER, () => db.query("select set_autopilot($1, true)", [ORG]));
