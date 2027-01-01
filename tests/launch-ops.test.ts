@@ -225,3 +225,34 @@ describe("weekly digest", () => {
     await expect(as(db, PARENT, () => db.query("select weekly_digest($1,$2,$3::date)", [kid, ORG, w]))).rejects.toThrow();
   });
 });
+
+describe("automatic messages wait for real practices", () => {
+  it("no 'we miss you' before any practice has happened, or before the start date", async () => {
+    const k = (await db.query<{ id: string }>("insert into athletes (first_name, last_name, birth_date) values ('New','Fam','2014-05-05') returning id")).rows[0].id;
+    await db.query("insert into program_athletes (org_id, athlete_id, status) values ($1,$2,'active')", [ORG, k]);
+    const pl = (await db.query<{ id: string }>("insert into plans (org_id, name, price_cents, sessions_per_week) values ($1,'Early',10000,2) returning id", [ORG])).rows[0].id;
+    await db.query("insert into memberships (athlete_id, plan_id, status, created_at) values ($1,$2,'active', '2020-05-01')", [k, pl]);
+    await db.query("update orgs set autopilot = true, billing_starts_on = null where id = $1", [ORG]);
+    // June 2020: joined a month ago, but the program hasn't held a practice yet. Nothing to miss.
+    const at = "2020-06-01T00:00:00Z";
+    expect((await db.query("select 1 from due_nudges($1::timestamptz) where kind = 'comeback' and athlete_id = $2", [at, k])).rows.length).toBe(0);
+    // A real practice they skipped: now it's due.
+    await db.query(`insert into sessions (org_id, kind, program, title, starts_at, ends_at) values ($1,'group','training','Past practice', $2::timestamptz - interval '3 days', $2::timestamptz - interval '3 days' + interval '2 hours')`, [ORG, at]);
+    expect((await db.query("select 1 from due_nudges($1::timestamptz) where kind = 'comeback' and athlete_id = $2", [at, k])).rows.length).toBe(1);
+    // Start date still ahead: no "we miss you".
+    await db.query("update orgs set billing_starts_on = '2027-01-05' where id = $1", [ORG]);
+    expect((await db.query("select 1 from due_nudges($1::timestamptz) where kind in ('comeback', 'plan_left') and org_id = $2", [at, ORG])).rows.length).toBe(0);
+    await db.query("update orgs set billing_starts_on = null, autopilot = false where id = $1", [ORG]);
+  });
+});
+
+describe("Game-Fit locations", () => {
+  it("Sierra College Tue/Thu, Bayside Wed, CrossFit Anywhere hidden", async () => {
+    const d2 = await makeDb(); // migrations are applied, including the Game-Fit locations update
+    const rows = (await d2.query<{ name: string; weekdays: number[]; active: boolean }>(
+      "select l.name, l.weekdays, l.active from program_locations l join orgs o on o.id = l.org_id where o.slug = 'gamefit-loomis' order by l.active desc, l.sort")).rows;
+    expect(rows.filter((r) => r.active).map(({ name, weekdays }) => ({ name, weekdays }))).toEqual([
+      { name: "Sierra College football field", weekdays: [2, 4] }, { name: "Bayside Church, Granite Bay", weekdays: [3] }]);
+    expect(rows.find((r) => r.name === "CrossFit Anywhere")?.active ?? false).toBe(false);
+  });
+});

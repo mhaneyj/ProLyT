@@ -17,15 +17,15 @@ beforeAll(async () => {
 });
 
 describe("program locations", () => {
-  it("Game-Fit Loomis starts with Sierra College (field) and CrossFit Anywhere (gym, Wednesdays)", async () => {
-    const r = (await db.query<{ name: string; kind: string; weekdays: number[] }>("select name, kind, weekdays::int[] weekdays from program_locations where org_id=$1 order by sort", [ORG])).rows;
+  it("Game-Fit Loomis trains at Sierra College (Tuesday, Thursday) and Bayside Church (Wednesday, Lem's class)", async () => {
+    const r = (await db.query<{ name: string; kind: string; weekdays: number[] }>("select name, kind, weekdays::int[] weekdays from program_locations where org_id=$1 and active order by sort", [ORG])).rows;
     expect(r).toEqual([
-      { name: "Sierra College football field", kind: "field", weekdays: [0] },
-      { name: "CrossFit Anywhere", kind: "gym", weekdays: [3] },
+      { name: "Sierra College football field", kind: "field", weekdays: [2, 4] },
+      { name: "Bayside Church, Granite Bay", kind: "field", weekdays: [3] },
     ]);
   });
   it("the program's staff and families can read them; outsiders can't", async () => {
-    for (const u of [OWNER, COACH, PARENT]) expect((await as(db, u, () => db.query("select 1 from program_locations where org_id=$1", [ORG]))).rows.length).toBe(2);
+    for (const u of [OWNER, COACH, PARENT]) expect((await as(db, u, () => db.query("select 1 from program_locations where org_id=$1 and active", [ORG]))).rows.length).toBe(2);
     expect((await as(db, STRANGER, () => db.query("select 1 from program_locations where org_id=$1", [ORG]))).rows.length).toBe(0);
   });
   it("only the owner changes them", async () => {
