@@ -341,3 +341,18 @@ describe("Game-Fit coach slots", () => {
     expect(by("Coach Lem's class").every((r) => r.n === 0)).toBe(true);
   });
 });
+
+describe("minimum age on a session", () => {
+  it("families can't book an under-age athlete; Game-Fit's Lem class is 11+ from Jan 13", async () => {
+    const s = await mk(2, "Older class"); await db.query("update sessions set min_age = 11 where id = $1", [s]);
+    const young = (await db.query<{ id: string }>("insert into athletes (first_name, last_name, birth_date) values ('Tiny','Kid', current_date - interval '9 years') returning id")).rows[0].id;
+    await db.query("insert into guardians (athlete_id, user_id) values ($1,$2)", [young, PARENT]);
+    // Every family booking path ends in this insert without staff rights; the rule lives on the insert itself.
+    await expect(db.query("insert into session_athletes (session_id, athlete_id) values ($1,$2)", [s, young])).rejects.toThrow(/ages 11 and up/);
+    await db.query("insert into session_athletes (session_id, athlete_id) values ($1,$2) on conflict do nothing", [s, kid]); // Jake is 12+: fine
+    const d2 = await makeDb();
+    const lem = (await d2.query<{ d: string; m: number | null }>(`select to_char(s.starts_at at time zone 'America/Los_Angeles', 'YYYY-MM-DD') d, s.min_age m
+      from sessions s join orgs o on o.id = s.org_id where o.slug = 'gamefit-loomis' and s.title = 'Coach Lem''s class' order by s.starts_at limit 2`)).rows;
+    expect(lem).toEqual([{ d: "2027-01-06", m: null }, { d: "2027-01-13", m: 11 }]);
+  });
+});
