@@ -99,7 +99,7 @@ describe("demo data", () => {
     await applyMigrations(pgliteExec(db as never), process.cwd());
     await db.exec(DEMO_SEED_SQL);
     // The demo's own sessions (Game-Fit's posted winter schedule comes from a migration, not the demo).
-    const r = await db.query<{ n: number }>("select count(*)::int n from sessions where title not in ('Coach Lem''s class', 'Team training')");
+    const r = await db.query<{ n: number }>("select count(*)::int n from sessions where title not in ('Coach Lem''s class', 'Team training', 'Game-Fit Loomis Camp')");
     expect(r.rows[0].n).toBe(12);
   });
 });

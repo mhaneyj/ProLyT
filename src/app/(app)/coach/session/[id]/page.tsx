@@ -179,6 +179,12 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
         </details>
       ) : null}
 
+      {me.perms.includes("sessions.manage_all") && !s.canceled && new Date(s.starts_at) > new Date() ? (
+        <Link href={`/owner/session/${s.id}`} className="flex min-h-12 items-center justify-between rounded-[12px] border border-line px-4 text-sm font-semibold hover:border-gold">
+          Edit time, place or price <Icon name="chevron" size={18} className="text-muted" />
+        </Link>
+      ) : null}
+
       <div className="flex items-center justify-between">
         <SectionLabel>Roster · tap to check in</SectionLabel>
         {unmarked ? (
