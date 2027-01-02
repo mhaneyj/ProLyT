@@ -203,7 +203,7 @@ export async function sendWeeklyEmail(to: string, w: { subject: string; summary:
  * One announcement to many families: one email per address (nobody sees anyone else's), through Resend's batch
  * endpoint, 100 at a time. Returns how many Resend accepted.
  */
-export async function sendAnnouncement(to: string[], subject: string, body: string, program: string, replyTo: string | null) {
+export async function sendAnnouncement(to: string[], subject: string, body: string, program: string, replyTo: string | null, appLink?: string) {
   const key = process.env.RESEND_API_KEY;
   const address = (process.env.EMAIL_FROM ?? `ProLyt <signin@${ROOT_DOMAIN}>`).match(/<([^>]+)>/)?.[1] ?? `signin@${ROOT_DOMAIN}`;
   const from = `${program.replace(/[<>"]/g, "")} <${address}>`;
@@ -212,14 +212,15 @@ export async function sendAnnouncement(to: string[], subject: string, body: stri
     for (const t of to) console.log(`[announcement] ${t} → ${subject}`);
     return to.length;
   }
-  const html = announcementHtml(body, program);
+  const html = announcementHtml(body, program, appLink);
+  const text = appLink ? `${body}\n\nQuestions? Message us in the app: ${appLink}\n(Replies to this email aren't read.)` : body;
   let ok = 0;
   for (let i = 0; i < to.length; i += 100) {
     const chunk = to.slice(i, i + 100);
     const res = await fetch("https://api.resend.com/emails/batch", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify(chunk.map((t) => ({ from, to: t, subject, html, text: body, ...(replyTo ? { reply_to: replyTo } : {}) }))),
+      body: JSON.stringify(chunk.map((t) => ({ from, to: t, subject, html, text, ...(replyTo ? { reply_to: replyTo } : {}) }))),
     });
     if (res.ok) ok += chunk.length;
     else console.error("[email] announcement batch refused:", res.status, await res.text().catch(() => ""));

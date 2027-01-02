@@ -21,7 +21,7 @@ export default async function EmailFamilies() {
   return (
     <>
       <Link href="/owner" className="text-sm text-soft hover:text-cream">← Owner</Link>
-      <Title sub={`One email to your registered families, from ${program}. Each family gets their own copy, and replies come to you.`}>Email all families</Title>
+      <Title sub={`One email to your registered families, from ${program}. Each family gets their own copy. Questions come back through Messages in the app, where the front desk answers the easy ones.`}>Email all families</Title>
       <EmailForm families={families} program={program} replyTo={me.email ?? null} />
       {recent.length ? (
         <Card className="flex flex-col gap-1">

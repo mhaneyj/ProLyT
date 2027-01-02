@@ -57,10 +57,13 @@ export default async function Thread({ params, searchParams }: { params: Promise
             : <>{t.kid_first}&apos;s parents are in this conversation and can read every message.</>}
         </Notice>
       ) : null}
+      {t.kind === "athlete" && t.role === "parent" && me.features.front_desk ? (
+        <p className="text-[13px] leading-relaxed text-soft">Ask anything here. Our front desk (AI) answers schedule, plan and app questions right away. Anything else goes to the coaches, who reply in this conversation.</p>
+      ) : null}
       {reported ? <Notice tone="good">Thanks. ProLyt&apos;s safety team will review it.</Notice> : null}
 
       <ol className="flex flex-col gap-2.5" aria-live="polite">
-        {feed.length === 0 ? <li className="py-8 text-center text-sm text-muted">No messages yet. Say hello.</li> : null}
+        {feed.length === 0 ? <li className="py-8 text-center text-sm text-muted">{t.role === "parent" ? "No messages yet. Ask about practices, plans, the schedule or the app." : "No messages yet. Say hello."}</li> : null}
         {feed.map((m, i) => {
           const newDay = i === 0 || !isSameLocalDay(m.created_at, feed[i - 1].created_at);
           const sameRun = i > 0 && feed[i - 1].sender_id === m.sender_id && !newDay;
@@ -69,7 +72,7 @@ export default async function Thread({ params, searchParams }: { params: Promise
               {newDay ? <div className="my-2 text-center text-[11px] uppercase tracking-[2px] text-muted">{isSameLocalDay(m.created_at) ? "Today" : shortDate(m.created_at)}</div> : null}
               <div className={`flex max-w-[85%] flex-col ${m.mine ? "self-end items-end" : "self-start items-start"}`}>
                 {!sameRun && !m.mine ? (
-                  <span className="mb-0.5 px-1 text-[12px] text-muted">{m.sender_name ? <>{m.sender_name} <span className={m.sender_kind === "Coach" ? "text-gold" : ""}>· {m.sender_kind}</span></> : <span className={m.sender_kind === "Coach" ? "text-gold" : ""}>{m.sender_kind}</span>}</span>
+                  <span className="mb-0.5 px-1 text-[12px] text-muted">{m.sender_kind === "Assistant" ? <span className="text-gold">Front desk (AI)</span> : m.sender_name ? <>{m.sender_name} <span className={m.sender_kind === "Coach" ? "text-gold" : ""}>· {m.sender_kind}</span></> : <span className={m.sender_kind === "Coach" ? "text-gold" : ""}>{m.sender_kind}</span>}</span>
                 ) : null}
                 <div className={`whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2.5 text-[15px] leading-snug ${m.mine ? "bg-gold text-on-gold" : "bg-panel border border-line"}`}>
                   {media.get(m.id) ? <a href={`/api/message-photo/${media.get(m.id)}`} target="_blank" rel="noopener noreferrer"><img src={`/api/message-photo/${media.get(m.id)}`} alt="Photo in this conversation" loading="lazy" className="mb-1 max-h-72 w-full rounded-xl object-cover" /></a> : null}

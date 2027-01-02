@@ -13,7 +13,7 @@ export function AgeCheckUpload({ athlete, first, event, purpose = "age", onDone 
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [kind, setKind] = useState(KINDS[purpose][0][0]);
-  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
+  const [state, setState] = useState<"idle" | "busy" | "done" | "verified">("idle");
   const [err, setErr] = useState<string | null>(null);
 
   async function send(file: File) {
@@ -25,9 +25,9 @@ export function AgeCheckUpload({ athlete, first, event, purpose = "age", onDone 
       if (event) fd.set("event", event);
       fd.set("file", body, file.type === "application/pdf" ? "document.pdf" : "document.jpg");
       const r = await fetch("/api/verify", { method: "POST", body: fd });
-      const j = (await r.json().catch(() => ({}))) as { error?: string };
+      const j = (await r.json().catch(() => ({}))) as { error?: string; verified?: boolean };
       if (!r.ok) throw new Error(j.error ?? "Upload failed. Try again.");
-      setState("done");
+      setState(j.verified ? "verified" : "done");
       onDone?.();
       router.refresh();
     } catch (e) {
@@ -35,6 +35,7 @@ export function AgeCheckUpload({ athlete, first, event, purpose = "age", onDone 
     }
   }
 
+  if (state === "verified") return <p role="status" className="text-sm text-good">✓ Verified. {first}&apos;s age is set from the document, and the document was deleted.</p>;
   if (state === "done") return <p role="status" className="text-sm text-good">Sent. A reviewer will check it, then the document is deleted. We&apos;ll email you the result.</p>;
   return (
     <div className="flex flex-col gap-2">

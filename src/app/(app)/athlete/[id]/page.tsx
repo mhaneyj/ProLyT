@@ -18,6 +18,7 @@ import { PassCards, type PassRow } from "@/components/pass-cards";
 import { loadAthlete, sportName } from "./header";
 import { PhotoButton } from "./photo-button";
 import { StaffPanel } from "./staff-panel";
+import { messageProgram } from "../../messages/actions";
 import { heroBackground } from "@/lib/domain/brand";
 import { CopyLink } from "./share-card";
 import { addStat, addStint, giveLogin, setTeenPassword, inviteParent, removeStint, shareProfile, stopSharing, updateOrgStint } from "./actions";
@@ -92,6 +93,14 @@ export default async function AthleteProfile({ params, searchParams }: { params:
       {switcher ?? (isStaff && !a.family ? <Link href="/coach" className="inline-flex min-h-11 items-center text-sm font-semibold">← Today</Link> : null)}
 
       {sp.saved ? <Notice tone="good">Profile saved.</Notice> : null}
+      {a.family && !a.self && me.orgId && me.features.messaging ? (
+        <form action={messageProgram}>
+          <input type="hidden" name="athlete" value={a.id} /><input type="hidden" name="org" value={me.orgId} />
+          <button className="flex min-h-11 w-full items-center justify-center gap-2 rounded-md border-2 border-[#3a3a3a] px-4 text-sm font-bold hover:border-gold">
+            <Icon name="chat" size={16} /> Question? Message the coaches
+          </button>
+        </form>
+      ) : null}
       {d.parents.length ? (
         <div className="flex flex-col gap-1 rounded-[14px] border border-line bg-panel p-3 text-sm">
           <span className="font-cond text-[13px] font-extrabold uppercase tracking-[2px] text-soft">Parent / guardian</span>
@@ -404,11 +413,17 @@ export default async function AthleteProfile({ params, searchParams }: { params:
           ) : <p className="text-sm text-muted">{a.first_name} can get their own login at 13.</p>}
           <div className="mt-2 flex flex-col gap-2 border-t border-line pt-3">
             <div className="text-sm font-semibold">Age check</div>
-            {d.check?.age_verified ? <p className="text-sm text-good">✓ {a.first_name}&apos;s age is verified. It counts at every ProLyt event.</p>
+            {d.check?.age_verified && !d.check?.pending_age ? (<>
+                <p className="text-sm text-good">✓ {a.first_name}&apos;s age is verified ({age}). It counts at every ProLyt event.</p>
+                <details className="text-sm">
+                  <summary className="min-h-11 cursor-pointer py-3 font-semibold text-gold">Age wrong? Upload the birth certificate again</summary>
+                  <AgeCheckUpload athlete={a.id} first={a.first_name} />
+                </details>
+              </>)
               : d.check?.pending_age ? <p className="text-sm text-soft">Document sent. Waiting for review.</p>
               : (<>
                 {d.check?.last_rejected ? <Notice tone="bad">Last upload couldn&apos;t be verified: {d.check.last_rejected}</Notice> : null}
-                <p className="text-sm text-soft">Verify once and {a.first_name} skips age checks at tournaments that use ProLyt.</p>
+                <p className="text-sm text-soft">{a.first_name} shows as age {age}. Wrong? Upload a birth certificate and it&apos;s fixed from the document, usually within a minute. Verify once and {a.first_name} also skips age checks at tournaments that use ProLyt.</p>
                 <AgeCheckUpload athlete={a.id} first={a.first_name} />
               </>)}
           </div>

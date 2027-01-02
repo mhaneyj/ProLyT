@@ -48,7 +48,8 @@ insert into auth.users (id, email) values
   ('${PAT}', 'pat@demo.gamefit'), ('${SAM}', 'sam@demo.gamefit'), ('${DANA}', 'dana@demo.gamefit');
 update profiles set full_name = case id
   when '${OWNER}' then 'Coach Josh' when '${LEM}' then 'Coach Lem' when '${MARCO}' then 'Coach Marco'
-  when '${ADMIN}' then 'ProLyt Admin' when '${PAT}' then 'Pat Morgan' when '${SAM}' then 'Sam Lee' when '${DANA}' then 'Dana Park' end;
+  when '${ADMIN}' then 'ProLyt Admin' when '${PAT}' then 'Pat Morgan' when '${SAM}' then 'Sam Lee' when '${DANA}' then 'Dana Park' end
+  where id in ('${OWNER}', '${LEM}', '${MARCO}', '${ADMIN}', '${PAT}', '${SAM}', '${DANA}');
 
 insert into platform_admins values ('${ADMIN}');
 

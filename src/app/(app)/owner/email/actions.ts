@@ -3,7 +3,9 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requirePerm } from "@/lib/auth";
 import { asService, asUser, dbMessage } from "@/lib/db";
+import { headers } from "next/headers";
 import { sendAnnouncement } from "@/lib/email";
+import { programOrigin } from "@/lib/invite";
 
 export type SendState = { ok?: string; error?: string };
 
@@ -32,11 +34,14 @@ export async function sendToFamilies(_: SendState, form: FormData): Promise<Send
     return { error: dbMessage(e) };
   }
   if (!rows.length) return { ok: "Already sent. This email went out once; it won't send twice." };
-  const [{ name }] = await asService((q) => q<{ name: string }>("select name from orgs where id = $1", [me.orgId]));
-  const delivered = await sendAnnouncement(rows.map((r) => r.email), d.subject, d.body, name, me.email ?? null);
+  const [org] = await asService((q) => q<{ name: string; slug: string; custom_domain: string | null }>("select name, slug, custom_domain from orgs where id = $1", [me.orgId]));
+  // Families answer in the app, not by email: the email carries a "Message us in the app" button and no reply address.
+  const h = await headers();
+  const app = `${programOrigin(org, { proto: (h.get("x-forwarded-proto") ?? "https").split(",")[0].trim(), host: h.get("host") ?? "" })}/messages`;
+  const delivered = await sendAnnouncement(rows.map((r) => r.email), d.subject, d.body, org.name, null, app);
   await asService((q) => q("select finish_program_email($1, $2)", [rows[0].email_id, delivered]));
   revalidatePath("/owner/email");
   return delivered === rows.length
-    ? { ok: `Sent to ${delivered} ${delivered === 1 ? "address" : "addresses"}. Replies come to ${me.email ?? "you"}.` }
+    ? { ok: `Sent to ${delivered} ${delivered === 1 ? "address" : "addresses"}. Families reply in the app's Messages.` }
     : { error: `Sent to ${delivered} of ${rows.length} addresses. The email service refused the rest; try again in a few minutes.` };
 }

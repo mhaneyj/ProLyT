@@ -8,7 +8,14 @@ const ok = { document_type: "birth certificate", name_on_document: "Camdyn James
 
 describe("AI age judge", () => {
   it("approves a clean match, ignoring middle names", () => expect(judge(ok, kid).approve).toBe(true));
-  it("sends a wrong birth date to a human", () => { const v = judge({ ...ok, birth_date: "2014-03-02" }, kid); expect(v.approve).toBe(false); expect(v.note).toMatch(/differs/); });
+  it("fixes a registered birth date when a clean document shows the athlete is older", () => {
+    const v = judge({ ...ok, birth_date: "2014-03-02" }, kid);
+    expect(v.approve).toBe(true); expect(v.birth).toBe("2014-03-02"); expect(v.corrected).toBe("2015-03-02"); expect(v.note).toMatch(/corrected/);
+  });
+  it("sends a document that makes the athlete younger to a human", () => {
+    const v = judge({ ...ok, birth_date: "2016-03-02" }, kid); expect(v.approve).toBe(false); expect(v.note).toMatch(/younger/);
+  });
+  it("never fixes a date when the name doesn't match", () => expect(judge({ ...ok, birth_date: "2014-03-02", name_on_document: "Casyn Golart" }, kid).approve).toBe(false));
   it("sends a different name to a human", () => expect(judge({ ...ok, name_on_document: "Casyn Golart" }, kid).approve).toBe(false));
   it("sends an unreadable or altered document to a human", () => {
     expect(judge({ ...ok, legible: false }, kid).approve).toBe(false);

@@ -30,6 +30,7 @@ export const FEATURES = [
   ["lightning", "Lightning hold"],
   ["extra_charges", "Extra session charges"],
   ["weekly_email", "Sunday family email"],
+  ["front_desk", "AI front desk for family messages"],
 ] as const;
 export type Features = Record<(typeof FEATURES)[number][0], boolean>;
 

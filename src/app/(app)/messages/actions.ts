@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { requireMe } from "@/lib/auth";
 import { asUser, dbMessage } from "@/lib/db";
 import { alertThread } from "@/lib/messages";
+import { handleFamilyMessage } from "@/lib/front-desk";
 
 export type SendState = { error?: string; sent?: number };
 const isId = (s: string) => /^[0-9a-f-]{36}$/.test(s);
@@ -23,7 +24,8 @@ export async function sendMessage(_: SendState, form: FormData): Promise<SendSta
   }
   const h = await headers();
   const current = { proto: (h.get("x-forwarded-proto") ?? "https").split(",")[0].trim(), host: h.get("host") ?? "" };
-  after(() => alertThread(thread, me.id, current).catch((e) => console.error("[messages] alert failed", e)));
+  // A parent's message goes to the front desk first; it answers or hands off, and alerts the right people either way.
+  after(() => handleFamilyMessage(thread, me.id, current).catch((e) => console.error("[messages] alert failed", e)));
   revalidatePath(`/messages/${thread}`);
   return { sent: Date.now() };
 }
@@ -120,4 +122,19 @@ export async function deleteTemplate(form: FormData) {
   if (!isId(id)) return;
   await asUser(me.id, (q) => q("delete from message_templates where id = $1", [id])).catch(() => undefined);
   revalidatePath("/messages/broadcast");
+}
+
+/** A parent opens (or returns to) their own conversation with the program. */
+export async function messageProgram(form: FormData) {
+  const me = await requireMe();
+  const athlete = String(form.get("athlete") ?? ""), org = String(form.get("org") ?? "");
+  if (!isId(athlete) || !isId(org)) return;
+  let id: string;
+  try {
+    const [r] = await asUser(me.id, (q) => q<{ id: string }>("select family_open_thread($1, $2) id", [org, athlete]));
+    id = r.id;
+  } catch (e) {
+    redirect(`/messages?error=${encodeURIComponent(dbMessage(e))}`);
+  }
+  redirect(`/messages/${id}`);
 }
