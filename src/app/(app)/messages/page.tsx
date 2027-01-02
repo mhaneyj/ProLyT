@@ -9,15 +9,21 @@ import { LiveRefresh } from "./live";
 import { asUser } from "@/lib/db";
 import { Notice } from "@/components/ui";
 import { EnablePush } from "@/components/enable-push";
+import { messageProgram } from "./actions";
 
 export const metadata = { title: "Messages" };
 
-export default async function Inbox({ searchParams }: { searchParams: Promise<{ f?: string; q?: string; sent?: string; skipped?: string }> }) {
-  const { f = "all", q = "", sent, skipped } = await searchParams;
+export default async function Inbox({ searchParams }: { searchParams: Promise<{ f?: string; q?: string; sent?: string; skipped?: string; error?: string }> }) {
+  const { f = "all", q = "", sent, skipped, error } = await searchParams;
   const me = await requireMe();
   if (!me.features.messaging) redirect(homeFor(me));
   const staff = me.roles.includes("coach") || me.roles.includes("owner");
   const all = await myThreads(me.id);
+  // A parent's own kids in active programs: one "Message the program" button each.
+  const kids = staff ? [] : await asUser(me.id, (x) => x<{ athlete_id: string; first: string; org_id: string; org: string }>(`
+    select a.id athlete_id, a.first_name first, o.id org_id, o.name org from guardians g join athletes a on a.id = g.athlete_id
+    join program_athletes pa on pa.athlete_id = a.id and pa.status = 'active' join orgs o on o.id = pa.org_id
+    where g.user_id = auth.uid() order by a.first_name`)).catch(() => []);
   const needs = staff ? new Set((await asUser(me.id, (x) => x<{ id: string }>("select threads_needing_reply() id")).catch(() => [])).map((r) => r.id)) : new Set<string>();
   const needle = q.trim().toLowerCase();
   const threads = all.filter((t) => (f === "unread" ? t.unread : f === "reply" ? needs.has(t.id) : true)
@@ -30,6 +36,20 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
       <Title sub={staff ? "Announcements, team chats and family conversations" : "From your coaches and teams"}>Messages</Title>
       <EnablePush compact why="when a coach or teammate messages you." />
       {sent ? <Notice tone="good">Sent to {sent} {sent === "1" ? "family" : "families"}.{skipped && skipped !== "0" ? ` ${skipped} skipped (not active, or they asked not to be messaged).` : ""}</Notice> : null}
+      {error ? <Notice tone="bad">{error}</Notice> : null}
+      {kids.length ? (
+        <div className="flex flex-col gap-2">
+          {kids.map((k) => (
+            <form key={`${k.org_id}-${k.athlete_id}`} action={messageProgram}>
+              <input type="hidden" name="athlete" value={k.athlete_id} /><input type="hidden" name="org" value={k.org_id} />
+              <button className="flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-gold px-4 font-bold text-on-gold">
+                <Icon name="chat" size={18} /> Message {k.org}{kids.length > 1 ? ` about ${k.first}` : ""}
+              </button>
+            </form>
+          ))}
+          <p className="text-[12px] text-soft">Questions about practices, plans, the schedule or the app? Ask here instead of emailing. Most get answered right away.</p>
+        </div>
+      ) : null}
       {staff ? <div className="flex gap-2"><LinkButton href="/messages/new">New message</LinkButton>{me.perms.includes("roster.manage") ? <LinkButton href="/messages/broadcast" kind="ghost">Message several families</LinkButton> : null}</div> : null}
       <form className="flex gap-2" action="/messages">
         <input type="hidden" name="f" value={f} />

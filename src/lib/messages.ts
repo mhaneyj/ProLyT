@@ -9,7 +9,7 @@ export type ThreadRow = {
   role: "staff" | "member" | "parent" | "reader"; last_message_at: string | null; preview: string | null;
   unread: boolean; athlete_id: string | null; minor: boolean;
 };
-export type FeedRow = { id: string; sender_id: string; sender_name: string; sender_kind: "Coach" | "Athlete" | "Parent"; body: string; created_at: string; mine: boolean };
+export type FeedRow = { id: string; sender_id: string; sender_name: string; sender_kind: "Coach" | "Athlete" | "Parent" | "Assistant"; body: string; created_at: string; mine: boolean };
 
 export const myThreads = (uid: string) => asUser(uid, (q) => q<ThreadRow>("select * from my_threads()"));
 export async function unreadCount(uid: string) {
@@ -28,7 +28,9 @@ const QUIET_MIN = 10;  // skip people who were just in the conversation
 const EVERY_MIN = 60;  // at most one email per conversation per hour
 
 /** Emails everyone else in the conversation, debounced per person. Runs after the response is sent. */
-export async function alertThread(threadId: string, senderId: string, current: { proto: string; host: string }) {
+export async function alertThread(threadId: string, senderId: string, current: { proto: string; host: string }, audience: "all" | "family" = "all") {
+  // "family": leave out the program's coaches and owners (a front-desk answer they don't need to see).
+  const skipStaff = audience === "family";
   await asService(async (q) => {
     const [t] = await q<{ kind: string; title: string; org_name: string; slug: string; custom_domain: string | null; sender: string }>(`
       select t.kind, coalesce(tm.name, a.first_name || ' ' || a.last_name, 'Announcements') title, o.name org_name, o.slug, o.custom_domain,
@@ -38,7 +40,8 @@ export async function alertThread(threadId: string, senderId: string, current: {
     if (!t) return;
     // Phone notification right away to everyone else who hasn't muted the conversation (one per conversation on the lock screen).
     const everyone = await q<{ user_id: string }>(`select au.user_id from thread_audience($1) au
-      left join thread_reads r on r.thread_id = $1 and r.user_id = au.user_id where au.user_id <> $2 and coalesce(r.muted, false) = false`, [threadId, senderId]);
+      left join thread_reads r on r.thread_id = $1 and r.user_id = au.user_id where au.user_id <> $2 and coalesce(r.muted, false) = false
+      and not ($3 and exists (select 1 from threads t join org_members om on om.org_id = t.org_id and om.user_id = au.user_id and om.role in ('owner', 'coach') where t.id = $1))`, [threadId, senderId, skipStaff]);
     const [last] = await q<{ body: string }>("select body from messages where thread_id = $1 and sender_id = $2 order by created_at desc limit 1", [threadId, senderId]);
     const label = t.kind === "announcements" ? "Announcements" : t.kind === "team" ? `${t.title} team chat` : t.title;
     const preview = (last?.body ?? "").replace(/\s+/g, " ").trim();
@@ -48,7 +51,8 @@ export async function alertThread(threadId: string, senderId: string, current: {
       left join thread_reads r on r.thread_id = $1 and r.user_id = au.user_id
       where au.user_id <> $2 and coalesce(r.muted, false) = false
         and coalesce(r.last_read_at, '-infinity') < now() - make_interval(mins => $3)
-        and coalesce(r.last_emailed_at, '-infinity') < now() - make_interval(mins => $4)`, [threadId, senderId, QUIET_MIN, EVERY_MIN]);
+        and coalesce(r.last_emailed_at, '-infinity') < now() - make_interval(mins => $4)
+        and not ($5 and exists (select 1 from threads t join org_members om on om.org_id = t.org_id and om.user_id = au.user_id and om.role in ('owner', 'coach') where t.id = $1))`, [threadId, senderId, QUIET_MIN, EVERY_MIN, skipStaff]);
     if (!due.length) return;
     const link = `${programOrigin(t, current)}/messages/${threadId}`;
     const where = t.kind === "announcements" ? "Announcements" : t.kind === "team" ? `${t.title} team chat` : `${t.title}'s conversation`;

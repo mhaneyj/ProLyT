@@ -32,7 +32,7 @@ export type Me = {
   college: { schoolId: string; school: string; schoolStatus: string; role: "admin" | "coach" | "delegate"; status: string; title: string; canContact: boolean } | null;
 };
 
-const ALL_ON: Features = { booking: true, film_uploads: true, voice: true, recruiting: true, payments: true, messaging: true, age_checks: true, coach_pages: true, coach_shifts: true, debrief: true, recaps: true, action_shots: true, practice_plans: true, mark_out: true, lightning: true, extra_charges: true, weekly_email: true };
+const ALL_ON: Features = { booking: true, film_uploads: true, voice: true, recruiting: true, payments: true, messaging: true, age_checks: true, coach_pages: true, coach_shifts: true, debrief: true, recaps: true, action_shots: true, practice_plans: true, mark_out: true, lightning: true, extra_charges: true, weekly_email: true, front_desk: true };
 
 export const currentUserId = cache(async (): Promise<string | null> => {
   const jar = await cookies();

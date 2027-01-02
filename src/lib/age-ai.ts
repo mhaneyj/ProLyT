@@ -3,7 +3,7 @@ import { asService } from "./db";
 
 /** What the model reads off the document. */
 export type DocRead = { document_type?: string; name_on_document?: string | null; birth_date?: string | null; legible?: boolean; appears_genuine?: boolean; concerns?: string | null };
-export type Verdict = { approve: boolean; birth: string | null; note: string };
+export type Verdict = { approve: boolean; birth: string | null; note: string; corrected?: string | null };
 
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z\s'-]/g, " ").split(/\s+/).filter(Boolean);
 
@@ -13,13 +13,18 @@ export function judge(read: DocRead, athlete: { first: string; last: string; bir
   if (!read.legible) why.push("document not legible");
   if (read.appears_genuine === false) why.push(`looks altered or not an original${read.concerns ? ` (${read.concerns})` : ""}`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(read.birth_date ?? "")) why.push("no clear birth date");
-  else if (read.birth_date !== athlete.birth) why.push(`birth date on document ${read.birth_date} differs from the registered ${athlete.birth}`);
+  // A clean document that makes the athlete OLDER fixes a typo in registration. One that makes them younger (the kind of change
+  // that would let a kid play down an age group) always gets a human look.
+  const differs = /^\d{4}-\d{2}-\d{2}$/.test(read.birth_date ?? "") && read.birth_date !== athlete.birth;
+  if (differs && read.birth_date! > athlete.birth) why.push(`birth date on document ${read.birth_date} makes them younger than the registered ${athlete.birth}`);
   const doc = new Set(norm(read.name_on_document ?? ""));
   const first = norm(athlete.first)[0], last = norm(athlete.last).slice(-1)[0];
   if (!doc.size) why.push("no name found");
   else if (!(first && last && doc.has(first) && doc.has(last))) why.push(`name on document "${read.name_on_document}" does not match ${athlete.first} ${athlete.last}`);
   if (read.document_type && !/birth|passport|id|licen|identification|school|record/i.test(read.document_type)) why.push(`unexpected document type ${read.document_type}`);
   if (why.length) return { approve: false, birth: null, note: `AI check: needs a human look. ${why.join("; ")}.` };
+  if (differs) return { approve: true, birth: read.birth_date!, corrected: athlete.birth,
+    note: `Verified by AI: name matches. Birth date corrected from ${athlete.birth} to ${read.birth_date} as shown on the document.` };
   return { approve: true, birth: athlete.birth, note: "Verified by AI: name and birth date match the document." };
 }
 
@@ -68,8 +73,20 @@ export async function aiReviewAge(athleteId: string, buf: Buffer, mime: string, 
   const v = judge(read, { first: t.first, last: t.last, birth: t.birth });
   if (v.approve) {
     const [r] = await asService((q) => q<{ ok: boolean }>("select age_ai_approve($1, $2::date, $3) ok", [t.id, v.birth, v.note]));
+    if (r?.ok && v.corrected) await tellStaffAgeFixed(athleteId, t.first, t.last, v.corrected, v.birth!).catch(() => {});
     return !!r?.ok;
   }
   await asService((q) => q("select age_ai_note($1, $2)", [t.id, v.note]));
   return false;
+}
+
+/** Staff who manage the roster hear about every birth date the AI changed, so a human still sees it. */
+async function tellStaffAgeFixed(athleteId: string, first: string, last: string, from: string, to: string) {
+  const { pushTo } = await import("./push");
+  const staff = await asService((q) => q<{ user_id: string }>(
+    `select distinct m.user_id from org_members m join program_athletes pa on pa.org_id = m.org_id
+     where pa.athlete_id = $1 and pa.status = 'active' and m.role in ('owner', 'coach')
+       and 'roster.manage' = any (coalesce(m.permissions, role_default_perms(m.role)))`, [athleteId]));
+  if (staff.length) await pushTo(staff.map((s) => s.user_id), { title: `${first} ${last}'s birth date was fixed`,
+    body: `A birth certificate showed ${to}, not ${from}. Age and sessions updated.`, url: `/athlete/${athleteId}`, tag: `age-fix-${athleteId}` });
 }

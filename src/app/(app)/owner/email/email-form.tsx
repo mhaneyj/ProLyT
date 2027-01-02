@@ -20,7 +20,7 @@ export function EmailForm({ families, program, replyTo }: { families: Family[]; 
   const picked = families.filter((f) => f.emails.length && inPlan(f) && !off.has(f.athlete_id));
   const addresses = useMemo(() => new Set(picked.flatMap((f) => f.emails)).size, [picked]);
   const noEmail = families.filter((f) => !f.emails.length).length;
-  const preview = useMemo(() => announcementHtml(body || "Your message shows here.", program), [body, program]);
+  const preview = useMemo(() => announcementHtml(body || "Your message shows here.", program, "#"), [body, program]);
   const sent = Boolean(state.ok);
 
   return (
@@ -37,7 +37,7 @@ export function EmailForm({ families, program, replyTo }: { families: Family[]; 
       <details className="rounded-[12px] border border-line">
         <summary className="flex min-h-12 cursor-pointer items-center px-4 text-sm font-semibold">Preview the email</summary>
         <div className="border-t border-line bg-white p-2">
-          <div className="px-3 pb-2 pt-1 text-xs text-[#555]">From {program} · {replyTo ? `replies to ${replyTo}` : ""}<br /><b className="text-[#111]">{subject || "(no subject)"}</b></div>
+          <div className="px-3 pb-2 pt-1 text-xs text-[#555]">From {program} · families reply in the app<br /><b className="text-[#111]">{subject || "(no subject)"}</b></div>
           <iframe title="Email preview" srcDoc={preview} sandbox="" className="h-[420px] w-full rounded bg-white" />
         </div>
       </details>
